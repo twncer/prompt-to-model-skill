@@ -1,0 +1,13 @@
+# generated assets and working files
+asset-out/
+asset-pipeline.json
+*.part
+# python
+__pycache__/
+*.pyc
+.venv/
+# editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

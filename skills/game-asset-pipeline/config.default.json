@@ -1,0 +1,110 @@
+{
+  "_doc": "Defaults. Override any key in asset-pipeline.json (project folder) or ~/.game-asset-pipeline.json; see references/config.md.",
+  "comfyui": {
+    "url": "http://127.0.0.1:8188",
+    "models_dir": ""
+  },
+  "blender": "",
+  "output_dir": "asset-out",
+  "concept": {
+    "workflow": "",
+    "models": {
+      "unet": "z_image_turbo_bf16.safetensors",
+      "clip": "qwen_3_4b_fp8_mixed.safetensors",
+      "clip_type": "lumina2",
+      "vae": "ae.safetensors"
+    },
+    "params": {
+      "width": 1024,
+      "height": 1024,
+      "steps": 8,
+      "cfg": 1.0,
+      "sampler": "res_multistep",
+      "scheduler": "simple",
+      "shift": 3.0
+    },
+    "style": "stylized fantasy game art style, chunky exaggerated proportions, bold readable silhouette, low poly faceted game asset, flat colors, front view, centered, full object visible, isolated on plain white background, no shadow",
+    "count": 3,
+    "seed_start": 1000
+  },
+  "shape": {
+    "workflow": "",
+    "models": {
+      "checkpoint": "hunyuan_3d_v2.1.safetensors"
+    },
+    "params": {
+      "steps": 30,
+      "cfg": 5.0,
+      "shift": 1.0,
+      "resolution": 4096,
+      "octree": 256,
+      "num_chunks": 8000,
+      "algorithm": "surface net",
+      "threshold": 0.6,
+      "seed": 1
+    }
+  },
+  "cleanup": {
+    "max_tris": 800,
+    "planar_angle": 5.0,
+    "voxel_div": 120,
+    "thin_voxels": 3
+  },
+  "color": {
+    "palette_k": 5
+  },
+  "rig": {
+    "mode": "humanoid",
+    "ual": "vendor/ual/UAL1_Standard.glb",
+    "clips": "clips.humanoid.json",
+    "fps": 30,
+    "template": "",
+    "shoulder": 0.35,
+    "blend": 0.03
+  },
+  "target": {
+    "height": 1.0,
+    "texture_dir": "Textures",
+    "texture_name": "colormap.png",
+    "atlas_size": 512,
+    "atlas_grid": 8,
+    "tri_budget_hint": [
+      2,
+      1000
+    ]
+  },
+  "model_files": [
+    {
+      "file": "z_image_turbo_bf16.safetensors",
+      "folder": "diffusion_models",
+      "bytes": 12309866400,
+      "url": "https://huggingface.co/Comfy-Org/z_image_turbo/resolve/main/split_files/diffusion_models/z_image_turbo_bf16.safetensors",
+      "used_by": "concept",
+      "license": "Apache-2.0"
+    },
+    {
+      "file": "qwen_3_4b_fp8_mixed.safetensors",
+      "folder": "text_encoders",
+      "bytes": 5631994051,
+      "url": "https://huggingface.co/Comfy-Org/z_image_turbo/resolve/main/split_files/text_encoders/qwen_3_4b_fp8_mixed.safetensors",
+      "used_by": "concept",
+      "license": "Apache-2.0"
+    },
+    {
+      "file": "ae.safetensors",
+      "folder": "vae",
+      "bytes": 335304388,
+      "url": "https://huggingface.co/Comfy-Org/z_image_turbo/resolve/main/split_files/vae/ae.safetensors",
+      "used_by": "concept",
+      "license": "Apache-2.0"
+    },
+    {
+      "file": "hunyuan_3d_v2.1.safetensors",
+      "folder": "checkpoints",
+      "bytes": 7365943290,
+      "url": "https://huggingface.co/Comfy-Org/hunyuan3D_2.1_repackaged/resolve/main/hunyuan_3d_v2.1.safetensors",
+      "used_by": "shape",
+      "license": "Tencent Hunyuan 3D 2.1 Community License (not valid in the EU, UK, South Korea)"
+    }
+  ]
+}

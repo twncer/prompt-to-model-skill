@@ -1,0 +1,16 @@
+{
+  "name": "game-asset-pipeline",
+  "version": "0.1.0",
+  "description": "Prompt to game-ready low-poly GLB, locally: ComfyUI (Z-Image Turbo concepts, Hunyuan3D-2.1 shapes) + Blender cleanup, palette atlas colouring, humanoid rigging with animations, and export, with an environment check and smoke tests.",
+  "keywords": [
+    "3d",
+    "game",
+    "assets",
+    "comfyui",
+    "blender",
+    "low-poly",
+    "glb"
+  ],
+  "license": "MIT",
+  "repository": "https://github.com/twncer/prompt-to-model-skill"
+}

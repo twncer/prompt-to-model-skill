@@ -1,0 +1,100 @@
+# game-asset-pipeline
+
+A Claude Code skill that turns a text prompt into a game-ready low-poly 3D
+model. Everything runs locally:
+
+1. **Concept art**: ComfyUI + Z-Image Turbo. It generates a few numbered
+   options and you pick one.
+2. **3D shape**: ComfyUI + Hunyuan3D-2.1 (image to 3D).
+3. **Cleanup**: Blender. Removes artifacts, makes the mesh closed and
+   manifold, decimates it to a triangle budget with a faceted low-poly look,
+   and sets the pivot, scale and facing.
+4. **Colour**: Blender. Projects the concept's colours onto the faces,
+   reduces them to a small palette, and writes them into a shared 512² atlas.
+5. **Export**: one GLB (one mesh, one material) whose texture is a separate
+   file, `Textures/colormap.png`, shared by every model in the folder. Plus a
+   preview render.
+
+Ask Claude for an asset ("make a bronze key with a blue gem, 3 options") and
+it runs the steps. It shows you the concepts and renders along the way.
+
+## Requirements
+
+| | |
+|---|---|
+| ComfyUI | Desktop app or portable, recent version (native Hunyuan3D nodes) |
+| Blender | 4.2 or newer |
+| GPU | 12-16 GB VRAM recommended. NVIDIA (CUDA) or AMD (ROCm) |
+| Disk | ~26 GB for the default models |
+| Python | 3.9+ (ComfyUI's own Python works) |
+
+Default models (the skill can download them after you agree):
+
+| File | Size | License |
+|---|---|---|
+| z_image_turbo_bf16.safetensors | 12.3 GB | Apache-2.0 |
+| qwen_3_4b_fp8_mixed.safetensors | 5.6 GB | Apache-2.0 |
+| ae.safetensors | 0.3 GB | Apache-2.0 |
+| hunyuan_3d_v2.1.safetensors | 7.4 GB | Tencent Hunyuan 3D 2.1 Community License: **not valid in the EU, UK and South Korea** |
+
+Character rigging uses the Universal Animation Library by Quaternius
+(Standard, **CC0**), bundled in `skills/game-asset-pipeline/vendor/ual/`.
+Source: https://quaternius.itch.io/universal-animation-library
+
+Every model can be swapped through the config file, including whole
+custom ComfyUI workflows. See `skills/game-asset-pipeline/references/config.md`.
+
+## Install
+
+As a plugin: in Claude Code, run
+
+```
+/plugin marketplace add twncer/prompt-to-model-skill
+/plugin install game-asset-pipeline@game-asset-pipeline
+```
+
+Without the plugin system, copy `skills/game-asset-pipeline/` to
+`~/.claude/skills/game-asset-pipeline/`.
+
+## Check your setup
+
+```
+python skills/game-asset-pipeline/scripts/make_asset.py check
+python skills/game-asset-pipeline/scripts/make_asset.py check --smoke
+python skills/game-asset-pipeline/scripts/make_asset.py check --smoke-gpu
+```
+
+- `check` looks for Blender, the ComfyUI server, the GPU it uses, the
+  required nodes and models, and known AMD settings.
+- `--smoke` runs the Blender stages on a synthetic broken mesh and verifies
+  the result. It takes about 1 minute.
+- `--smoke-gpu` also generates a small image and a 3D shape on the GPU. It
+  takes about 2-4 minutes.
+
+## Use without Claude
+
+```
+python scripts/make_asset.py concepts key "a bronze key with a clover-shaped head and a blue crystal" --count 3
+python scripts/make_asset.py build key asset-out/concepts/key_1001.png --pack items --tris 800
+```
+
+The result is `asset-out/items/key.glb` and
+`asset-out/items/Textures/colormap.png`, plus a preview render at
+`asset-out/items/key.png`.
+
+## Limits
+
+- Static props only: items, weapons, furniture, environment pieces.
+  Characters need a rig, so use kit models or Mixamo for them.
+- Very thin or intricate parts (chains, ribbons, filigree) don't survive the
+  3D and cleanup steps. Ask for chunky shapes.
+- Colours come from the front view, so objects whose back looks different get
+  front colours on the back.
+- Tested on Windows 11 with an AMD RX 9070 XT, ComfyUI 0.47 and Blender 5.3.
+  Other setups should work but are untested.
+
+## License
+
+Code: MIT (see `LICENSE`). Bundled animation data
+(`skills/game-asset-pipeline/vendor/ual/`): CC0 1.0, by Quaternius.
+Downloaded models keep their own licenses (table above).

@@ -1,0 +1,13 @@
+{
+  "name": "game-asset-pipeline",
+  "owner": {
+    "name": "twncer"
+  },
+  "plugins": [
+    {
+      "name": "game-asset-pipeline",
+      "source": "./",
+      "description": "Prompt to game-ready low-poly GLB with ComfyUI + Blender, with environment checks and smoke tests."
+    }
+  ]
+}
