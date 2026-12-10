@@ -198,7 +198,7 @@ def find_blender(cfg):
     return max(cands, key=ver) if cands else None
 
 
-def run_blender(cfg, script, args, check=True, echo_prefixes=("STAT", "STAGE", "FINAL", "PALETTE", "THIN", "FOCUS", "DECAL", "BACKVIEW",
+def run_blender(cfg, script, args, check=True, echo_prefixes=("STAT", "STAGE", "FINAL", "PALETTE", "THIN", "FOCUS", "FACE", "DECAL", "BACKVIEW",
                                                                  "ISLANDS", "REPAIR", "NONMANIFOLD", "RENDER", "EXPORT", "SMOKE")):
     exe = find_blender(cfg)
     if not exe:

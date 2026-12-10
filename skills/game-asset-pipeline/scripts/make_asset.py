@@ -5,7 +5,7 @@
   python make_asset.py revise <name> <base.png> "<prompt>" [--strength 0.6] [--count 2] [--no-style]
   python make_asset.py build <name> <concept.png> [--pack DIR] [--tris N] [--k N] [--seed S] [--reshape]
   python make_asset.py shape  <name> <concept.png> [--seed S]
-  python make_asset.py clean  <name> [--tris N] [--voxel-div V] [--thin-voxels T]
+  python make_asset.py clean  <name> [--tris N] [--voxel-div V] [--thin-voxels T] [--face concept.png]
   python make_asset.py color  <name> <concept.png> [--pack DIR] [--k N]
   python make_asset.py rig    <name> --pack DIR [--ual UAL1_Standard.glb] [--clips-file clips.json]
   python make_asset.py rig    <name> --pack DIR --mode kenney --template game_char.glb [--shoulder 0.35]
@@ -84,7 +84,10 @@ def cmd_clean(cfg, a):
                                             c["thin_voxels"] if a.thin_voxels is None else a.thin_voxels,
                                             t["height"],
                                             c.get("focus_top", 0) if a.focus_top is None else a.focus_top,
-                                            c.get("focus_strength", 0.9) if a.focus_strength is None else a.focus_strength])
+                                            c.get("focus_strength", 0.9) if a.focus_strength is None else a.focus_strength,
+                                            Path(a.face).resolve() if getattr(a, "face", None) else "",
+                                            c.get("face_smooth", 40) if a.face_smooth is None else a.face_smooth,
+                                            c.get("face_keep", 0.8) if a.face_keep is None else a.face_keep])
     run_blender(cfg, "render.py", [w / "clean.glb", w / "clean.png"])
     print(f"PREVIEW {w / 'clean.png'}")
     return stat_line(lines, "FINAL")
@@ -95,7 +98,7 @@ def cmd_color(cfg, a):
     w = work(cfg, a.name)
     pack = out_root(cfg) / (a.pack or "assets")
     run_blender(cfg, "colorize.py", [w / "clean.glb", Path(a.concept).resolve(), pack, a.name,
-                                     a.k or cfg["color"]["palette_k"], t["atlas_size"], t["atlas_grid"],
+                                     a.k or cfg["color"]["palette_k"], a.atlas_size or t["atlas_size"], t["atlas_grid"],
                                      t["texture_dir"], t["texture_name"],
                                      cfg["color"].get("smooth", 0) if a.smooth is None else a.smooth,
                                      cfg["color"].get("drop_dark", 0) if a.drop_dark is None else a.drop_dark,
@@ -170,7 +173,7 @@ def cmd_rig(cfg, a):
     finally:
         src.unlink(missing_ok=True)
     sheet = pack / f"{a.name}_clips.png"
-    run_blender(cfg, "render_clips.py", [glb, sheet, a.clips or ""], echo_prefixes=("RENDER", "CLIPS"))
+    run_blender(cfg, "render_clips.py", [glb, sheet, a.clips or ""], echo_prefixes=("RENDER", "CLIPS", "HAIR"))
     print(f"RESULT {glb}")
     print(f"PREVIEW {sheet}")
 
@@ -222,11 +225,15 @@ def main():
         p.add_argument("--reshape", action="store_true")
         p.add_argument("--focus-top", type=float, help="clean: top fraction kept denser (0.3 = a character's head)")
         p.add_argument("--focus-strength", type=float, help="clean: protection of that region, 0..1")
+        p.add_argument("--face", help="clean: a character's front concept; smooth and densify the face found in it")
+        p.add_argument("--face-smooth", type=int, help="clean: smoothing passes on the dense face (default 40)")
+        p.add_argument("--face-keep", type=float, help="clean: face protection in decimation, 0..1 (default 0.8)")
         p.add_argument("--smooth", type=int, help="colour: majority-filter passes (2 for characters)")
         p.add_argument("--drop-dark", type=float, help="colour: ignore darkest pixel fraction (0.3 for lineart)")
         p.add_argument("--decal", help="colour: 'face' or x0,y0,x1,y1 (concept px): project that crop as an image")
         p.add_argument("--back", help="colour: back-view concept; faces turned away are coloured from it")
         p.add_argument("--decal-cells", type=int, help="colour: atlas block size for the decal, in cells (default 4)")
+        p.add_argument("--atlas-size", type=int, help="colour: atlas pixels (default 512; 1024 doubles the decal's sharpness)")
         p.add_argument("--lift", type=float, help="colour: cluster tone percentile (70 = lit side)")
 
     p = sub.add_parser("rig", help="skin a coloured humanoid to the game's skeleton and copy its clips")

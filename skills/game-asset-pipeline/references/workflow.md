@@ -184,15 +184,37 @@ still has one material and one texture.
 
 Character starting point:
 
-    clean <name> --tris 2500 --voxel-div 160 --thin-voxels 0
-    color <name> <concept> --k 9 --smooth 2 --drop-dark 0.3 --lift 70 --decal face
+    clean <name> --tris 3500 --voxel-div 160 --thin-voxels 0 --face <concept>
+    color <name> <concept> --atlas-size 1024 --k 13 --smooth 2 --drop-dark 0.3 --lift 70 \
+          --decal face --back <back concept>
 
 To judge the face, use `render <glb> --texture --head` (front, 3/4 and back
 close-ups).
 
-A `--focus-top` option (protect the head during decimation with a vertex
-group) exists, but it stalled the collapse at about 10k tris and distorted
-the limbs on a character raw. Prefer a decal.
+**`clean --face <concept>`: a smooth face under the decal.** Hunyuan3D carves
+painted anime eyes, glasses and mouth into the surface as dents, and the nose
+as a ridge. A decal on that surface folds: round glasses come out broken. With
+`--face`:
+- the face is found in the concept (the topmost run of skin-coloured rows; a
+  bare midriff or neck further down is left out);
+- on the dense voxel surface, the vertices there that look forward are
+  smoothed `--face-smooth` times (default 40; 60 for a chibi face). The weight
+  fades out at the ellipse's edge and on the back of the head;
+- the same weights protect the face in decimation (`--face-keep`, 0..1), so it
+  keeps more triangles.
+Do not smooth the sparse, decimated mesh instead: the triangles there are
+folded sideways too, and the dents stay.
+
+**Decal size.** The decal block is 4x4 atlas cells: 256 px with the default
+512 atlas, 512 px with `--atlas-size 1024`. `--decal face` crops the face only.
+To also carry a collar or chest detail (runes, a tie), pass the region in
+concept pixels, `--decal x0,y0,x1,y1`, and use the 1024 atlas so the face stays
+sharp. The crop is resampled bilinearly. Every model in a pack shares one atlas,
+so pick the size per pack.
+
+A `--focus-top` option (protect the whole top of the model during decimation)
+exists, but it stalled the collapse at about 10k tris and distorted the limbs
+on a character raw. Use `--face`.
 
 ### The back: a back-view concept made from the mesh
 
@@ -280,8 +302,23 @@ lines print what was found.
 | max angle | how far it may swing |
 | hang | how much it prefers hanging down |
 
+**Hair while running.** A run clip runs in place, so no air pushes the hair
+back. A clip in `clips.humanoid.json` can carry
+`"hair": {"lift": 59, "flutter": 7, "steps": 2, "stiffness": 0.5, "damping": 0.55}`:
+- the hanging direction of the spring bones tilts back by `lift` degrees from
+  vertical (most at the tips, less at the roots, the side locks and the skirt);
+- a wave of +-`flutter` degrees runs down the chain, `steps` times per loop;
+- `stiffness` and `damping` override the springs for that clip. The run's
+  bounce is close to the springs' own frequency, and with the idle values the
+  hair swings 11-64 degrees instead of the asked range.
+`render_clips.py` prints the result for each clip: `HAIR walk tip=42..61 deg`
+(the tip bone's angle from vertical over the clip). `[view=side]` renders the
+contact sheet from the side. The defaults: walk 42-61, sprint 45-67,
+walk-slow 22-34, idle 0-2.
+
 **Clip map:** `clips.humanoid.json` lists, for each clip, the game clip
-name, the UAL source clip, whether it loops and whether it is mirrored.
+name, the UAL source clip, whether it loops, whether it is mirrored and
+optional `hair` settings (see above).
 
 Defaults for a three.js game that plays idle, walk, die and one attack per
 class:

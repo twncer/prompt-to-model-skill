@@ -390,7 +390,19 @@ hip_k = hip_z / src_hip
 GRAV = Vector((0, 0, -9.81 / 1.57))         # model units: the body is ~1 unit tall
 
 
-def solve(frames, loop):
+# Running in place has no air: a clip can ask for the hair to stream back as if the
+# body moved forward. "hair": {"lift": deg, "flutter": deg, "steps": n} in clips.json
+# tilts the hanging direction of each spring bone backwards by lift x its share
+# below (more at the tips), plus a wave of +-flutter, `steps` times per loop,
+# travelling down the chain. Angles are from vertical, i.e. the upright body.
+LIFT_SHARE = {"hair_01": 0.45, "hair_02": 0.8, "hair_03": 1.0,
+              "hairL_01": 0.3, "hairL_02": 0.55, "hairR_01": 0.3, "hairR_02": 0.55,
+              "skirt_f": 0.0, "skirt_b": 0.25, "skirt_l": 0.12, "skirt_r": 0.12}
+LIFT_PHASE = {"hair_01": 0.0, "hair_02": 0.9, "hair_03": 1.8, "hairL_01": 0.5, "hairL_02": 1.4,
+              "hairR_01": 0.5, "hairR_02": 1.4, "skirt_f": 0.0, "skirt_b": 0.3, "skirt_l": 0.2, "skirt_r": 0.2}
+
+
+def solve(frames, loop, hair=None):
     out = [dict() for _ in frames]
     for f, fr in enumerate(frames):
         M = out[f]
@@ -417,6 +429,17 @@ def solve(frames, loop):
                 length = (Vector(tails[n]) - Vector(heads[n])).length
                 kdir = kin.to_3x3().col[1].normalized()
                 rdir = rest[n].to_3x3().col[1].normalized()
+                if hair and LIFT_SHARE.get(n):
+                    t = f / max(1, len(frames))
+                    ang = LIFT_SHARE[n] * (hair.get("lift", 0) + hair.get("flutter", 0)
+                          * math.sin(2 * math.pi * hair.get("steps", 2) * t - LIFT_PHASE[n]))
+                    # tilt the hanging direction back (+Y) about the body's left-right axis
+                    rdir = Matrix.Rotation(math.radians(ang), 3, "X") @ rdir
+                    hang = max(hang, 0.85)
+                    amax = max(amax, 75)
+                    # the run's bounce is near the spring's own frequency: stiffer and
+                    # more damped, so the swing stays the flutter asked for
+                    kst, dmp = max(kst, hair.get("stiffness", 0.35)), max(dmp, hair.get("damping", 0.45))
                 if kdir.dot(rdir) > -0.2:           # lying down etc.: just follow
                     kdir = (kdir * (1 - hang) + rdir * hang).normalized()
                 target = head + kdir * length
@@ -442,7 +465,7 @@ def solve(frames, loop):
     return out
 
 
-poses = {c["name"]: solve(src[c["name"]], c.get("loop", True)) for c in CLIPS}
+poses = {c["name"]: solve(src[c["name"]], c.get("loop", True), c.get("hair")) for c in CLIPS}
 
 # --------------------------------------------------------------------------
 # 5. export the skinned mesh, then write the clips into the glTF

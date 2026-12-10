@@ -205,10 +205,12 @@ if DECAL:
         cxm = (x0 + x1) / 2
         band = (yy < y0 + 0.45 * (y1 - y0)) & (np.abs(xx - cxm) < 0.22 * (x1 - x0))
         sy, sx = np.nonzero(skin & band)
-        if len(sy) < 50:
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        from faceregion import face_box
+        box = face_box(sy, sx, H)
+        if box is None:
             raise SystemExit("DECAL: no face found in the concept; pass the region as x0,y0,x1,y1")
-        fx0, fx1 = np.percentile(sx, 2), np.percentile(sx, 98)
-        fy0, fy1 = np.percentile(sy, 2), np.percentile(sy, 98)
+        fx0, fx1, fy0, fy1 = box
         wpad, hgt = 0.12 * (fx1 - fx0), fy1 - fy0
         dx0, dx1, dy0, dy1 = fx0 - wpad, fx1 + wpad, fy0 - 0.25 * hgt, fy1 + 0.05 * hgt
     else:
@@ -232,9 +234,14 @@ if DECAL:
         raise SystemExit("ATLAS FULL: no free %dx%d block for the decal" % (B, B))
     bx, by = block
     S = B * CELL
-    ys_ = np.clip((dy0 + (np.arange(S) + 0.5) / S * side).astype(int), 0, H - 1)
-    xs_ = np.clip((dx0 + (np.arange(S) + 0.5) / S * side).astype(int), 0, Wd - 1)
-    crop = np.minimum(img[ys_][:, xs_], 0.995)        # never pure white: keeps the cells "used"
+    # bilinear resample of the crop (nearest made the glasses' thin lines stair-step)
+    fy = np.clip(dy0 + (np.arange(S) + 0.5) / S * side - 0.5, 0, H - 1)
+    fx = np.clip(dx0 + (np.arange(S) + 0.5) / S * side - 0.5, 0, Wd - 1)
+    iy, ix = np.minimum(fy.astype(int), H - 2), np.minimum(fx.astype(int), Wd - 2)
+    ty, tx = (fy - iy)[:, None, None], (fx - ix)[None, :, None]
+    crop = ((img[iy][:, ix] * (1 - tx) + img[iy][:, ix + 1] * tx) * (1 - ty)
+            + (img[iy + 1][:, ix] * (1 - tx) + img[iy + 1][:, ix + 1] * tx) * ty)
+    crop = np.minimum(crop, 0.995)                    # never pure white: keeps the cells "used"
     atlas[by * CELL:by * CELL + S, bx * CELL:bx * CELL + S] = crop
     for j in range(B):
         for i in range(B):

@@ -16,11 +16,18 @@ Steps:
 Usage: blender --background --factory-startup --python cleanup.py --
        <in.glb|obj|ply> <out.glb> [max_tris=800] [planar_angle=5] [voxel_div=120]
        [thin_voxels=3] [height=1.0] [focus_top=0] [focus_strength=0.9]
+       [face_concept=] [face_smooth=40] [face_keep=0.8]
 
   focus_top       top fraction of the height decimated less (a character's head: 0.3); 0 = off
   focus_strength  how strongly that region is protected (0..1)
+  face_concept    a character's front concept: find the face in it (skin area) and
+                  (a) smooth that part of the dense surface `face_smooth` times, which
+                  removes the dents and ridges the 3D stage carves from painted eyes,
+                  glasses and mouth (they fold a face decal), and (b) protect it by
+                  `face_keep` (0..1) in decimation, so the face gets more triangles
 """
 import math
+import os
 import sys
 
 import bmesh
@@ -36,6 +43,9 @@ thin_voxels = float(args[5]) if len(args) > 5 else 3.0
 target_height = float(args[6]) if len(args) > 6 else 1.0
 focus_top = float(args[7]) if len(args) > 7 else 0.0
 focus_strength = float(args[8]) if len(args) > 8 else 0.9
+face_concept = args[9] if len(args) > 9 and args[9] else ""
+face_smooth = int(args[10]) if len(args) > 10 else 40
+face_keep = float(args[11]) if len(args) > 11 else 0.8
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 ext = src.lower().rsplit(".", 1)[-1]
@@ -122,7 +132,7 @@ def collapse_to(target):
         mod.decimate_type = "COLLAPSE"
         mod.ratio = target / n
         mod.use_collapse_triangulate = True
-        if focus_top > 0 and "detail" in obj.vertex_groups:
+        if "detail" in obj.vertex_groups:
             mod.vertex_group = "detail"
             mod.invert_vertex_group = True
             mod.vertex_group_factor = focus_strength
@@ -259,6 +269,33 @@ if focus_top > 0:
         w = min(1.0, max(0.0, (v.co.z - cut) / soft + 0.5))
         if w > 0:
             vg.add([v.index], w, "REPLACE")
+
+if face_concept:
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    from faceregion import ellipse_r, face_ellipse
+    e = face_ellipse(face_concept)
+    if not e:
+        print("FACE not found in the concept; skipped", flush=True)
+    else:
+        cos = [v.co.copy() for v in obj.data.vertices]
+        lo = Vector((min(c.x for c in cos), min(c.y for c in cos), min(c.z for c in cos)))
+        hi = Vector((max(c.x for c in cos), max(c.y for c in cos), max(c.z for c in cos)))
+        vg = obj.vertex_groups.get("detail") or obj.vertex_groups.new(name="detail")
+        fg = obj.vertex_groups.new(name="face")
+        n = 0
+        for v in obj.data.vertices:
+            if v.normal.y > 0.1:                      # back of the head
+                continue
+            r = ellipse_r(v.co, lo, hi, e)
+            w = min(1.0, max(0.0, (1.15 - r) / 0.35))   # 1 inside 0.8, 0 beyond 1.15
+            if w > 0:
+                fg.add([v.index], w, "REPLACE"); vg.add([v.index], w, "REPLACE")
+                n += 1
+        mod = obj.modifiers.new("face_smooth", "SMOOTH")
+        mod.factor, mod.iterations, mod.vertex_group = 1.0, face_smooth, "face"
+        bpy.ops.object.modifier_apply(modifier=mod.name)
+        focus_strength = face_keep
+        print(f"FACE verts={n} smooth={face_smooth} keep={face_keep}", flush=True)
 
 collapse_to(max_tris * 3)
 report("collapse-coarse")

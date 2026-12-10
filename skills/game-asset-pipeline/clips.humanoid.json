@@ -1,11 +1,11 @@
 [
   {"name": "idle", "src": "Idle_Loop", "loop": true},
-  {"name": "walk", "src": "Jog_Fwd_Loop", "loop": true},
+  {"name": "walk", "src": "Jog_Fwd_Loop", "loop": true, "hair": {"lift": 59, "flutter": 7, "steps": 2, "stiffness": 0.5, "damping": 0.55}},
   {"name": "die", "src": "Death01", "loop": false},
   {"name": "attack-melee-right", "src": "Sword_Attack", "loop": true},
   {"name": "attack-melee-left", "src": "Sword_Attack", "loop": true, "mirror": true},
   {"name": "holding-both-shoot", "src": "Spell_Simple_Shoot", "loop": true},
   {"name": "hit", "src": "Hit_Chest", "loop": false},
-  {"name": "sprint", "src": "Sprint_Loop", "loop": true},
-  {"name": "walk-slow", "src": "Walk_Loop", "loop": true}
+  {"name": "sprint", "src": "Sprint_Loop", "loop": true, "hair": {"lift": 62, "flutter": 6, "steps": 2, "stiffness": 0.5, "damping": 0.55}},
+  {"name": "walk-slow", "src": "Walk_Loop", "loop": true, "hair": {"lift": 32, "flutter": 6, "steps": 2, "stiffness": 0.5, "damping": 0.55}}
 ]

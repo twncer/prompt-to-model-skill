@@ -116,7 +116,8 @@ wherever a step below says so.
      `shape --seed`, `color --k`), see `references/workflow.md`.
      Re-running `clean`/`color` is cheap. Only `shape` is slow.
    - Characters: see "Characters" in `references/workflow.md`. That covers
-     the budget, the face decal (`--decal face`) and the back view
+     the budget, a smooth face (`clean --face <concept>`), the face decal
+     (`--decal face`, `--atlas-size 1024`) and the back view
      (`render --backbase` → `revise` → `color --back`).
 4. **Rig (characters).** Run
    `python scripts/make_asset.py rig <name> --pack <folder>`.
@@ -134,6 +135,8 @@ wherever a step below says so.
    - `--mode kenney --template <game_character.glb>` reuses a Kenney
      mini-character game's own 7-bone rig and clips. It is quick, but the
      motion is blocky: arms float half raised while walking.
+   - Hair streaming back in run clips is set per clip in `clips.humanoid.json`
+     (`"hair"`); the command prints the tip angle range (`HAIR walk tip=..`).
    - Send `<pack>/<name>_clips.png` to the user. Check for:
      - hair flaring out like a cape
      - torn skirts

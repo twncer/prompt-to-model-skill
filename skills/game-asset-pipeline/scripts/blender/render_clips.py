@@ -5,7 +5,10 @@ textured. Used to check a rig before it goes into the game.
 
 Usage: blender --background --factory-startup --python render_clips.py --
        <in.glb> <out.png> [clips=idle,walk,die,attack-melee-right,attack-melee-left,holding-both-shoot]
-       [frames=4] [size=260]
+       [frames=4] [size=260] [view=three4|side|back]
+
+With a humanoid rig (hair_03 bone) it also prints, per clip, the range of the hair
+tip's angle from vertical over the whole clip: HAIR <clip> tip=min..max deg.
 """
 import math
 import os
@@ -20,6 +23,7 @@ src, dst = os.path.abspath(a[0]), os.path.abspath(a[1])
 clips = (a[2] if len(a) > 2 and a[2] else "idle,walk,die,attack-melee-right,attack-melee-left,holding-both-shoot").split(",")
 NF = int(a[3]) if len(a) > 3 and a[3] else 4
 SIZE = int(a[4]) if len(a) > 4 and a[4] else 260
+VIEW = a[5] if len(a) > 5 and a[5] else "three4"
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.ops.import_scene.gltf(filepath=src)
@@ -47,7 +51,8 @@ hi = Vector([max(p[i] for p in pts) for i in range(3)])
 H = hi.z - lo.z
 center = Vector((0, 0, lo.z + 0.45 * H))
 cam.data.ortho_scale = 1.6 * H
-az, el = math.radians(30), math.radians(15)
+az, el = {"three4": (30, 15), "side": (90, 0), "back": (180, 10)}[VIEW]
+az, el = math.radians(az), math.radians(el)
 cam.location = center + 4 * H * Vector((math.sin(az) * math.cos(el), -math.cos(az) * math.cos(el), math.sin(el)))
 cam.rotation_euler = (center - cam.location).to_track_quat("-Z", "Y").to_euler()
 
@@ -72,6 +77,15 @@ for clip in clips:
     if hasattr(arm.animation_data, "action_slot") and getattr(act, "slots", None):
         arm.animation_data.action_slot = act.slots[0]
     f0, f1 = act.frame_range
+    if "hair_03" in arm.pose.bones:
+        tip = []
+        for fr in range(int(f0), int(f1) + 1):
+            scene.frame_set(fr)
+            pb = arm.pose.bones["hair_03"]
+            d = (arm.matrix_world @ pb.tail) - (arm.matrix_world @ pb.head)
+            tip.append(math.degrees(d.angle(Vector((0, 0, -1)))))
+        print(f"HAIR {clip} tip={min(tip):.0f}..{max(tip):.0f} deg", flush=True)
+        if os.environ.get("HAIR_DEBUG"): print("HAIRSERIES", clip, [round(x) for x in tip], flush=True)
     row = []
     for t in np.linspace(f0, f1, NF):
         scene.frame_set(int(round(t)))
