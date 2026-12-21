@@ -44,6 +44,27 @@
       "seed": 1
     }
   },
+  "textured": {
+    "workflow": "",
+    "models": {
+      "unet": "trellis_2_int8_convrot.safetensors",
+      "shape_vae": "trellis_2_shape_vae_bf16.safetensors",
+      "texture_vae": "trellis_2_texture_vae_bf16.safetensors",
+      "clip_vision": "dino_v3_L_naf_fp32.safetensors",
+      "bg_removal": "birefnet.safetensors"
+    },
+    "params": {
+      "seed": 42,
+      "structure_steps": 12,
+      "shape_steps": 20,
+      "upsample": 1024,
+      "upsample_steps": 12,
+      "texture_steps": 12,
+      "remesh": 512,
+      "faces": 20000,
+      "texture": 2048
+    }
+  },
   "cleanup": {
     "max_tris": 800,
     "planar_angle": 5.0,
@@ -60,7 +81,12 @@
     "fps": 30,
     "template": "",
     "shoulder": 0.35,
-    "blend": 0.03
+    "blend": 0.03,
+    "humanoid": {
+      "shoulder": 0.22,
+      "hair_max_x": 0.2,
+      "fill_nearest": true
+    }
   },
   "target": {
     "height": 1.0,
@@ -105,6 +131,46 @@
       "url": "https://huggingface.co/Comfy-Org/hunyuan3D_2.1_repackaged/resolve/main/hunyuan_3d_v2.1.safetensors",
       "used_by": "shape",
       "license": "Tencent Hunyuan 3D 2.1 Community License (not valid in the EU, UK, South Korea)"
+    },
+    {
+      "file": "trellis_2_int8_convrot.safetensors",
+      "folder": "diffusion_models",
+      "bytes": 5253048192,
+      "url": "https://huggingface.co/Comfy-Org/TRELLIS.2/resolve/main/diffusion_models/trellis_2_int8_convrot.safetensors",
+      "used_by": "textured",
+      "license": "MIT"
+    },
+    {
+      "file": "trellis_2_shape_vae_bf16.safetensors",
+      "folder": "vae",
+      "bytes": 1095844024,
+      "url": "https://huggingface.co/Comfy-Org/Pixal3D/resolve/main/vae/trellis_2_shape_vae_bf16.safetensors",
+      "used_by": "textured",
+      "license": "MIT"
+    },
+    {
+      "file": "trellis_2_texture_vae_bf16.safetensors",
+      "folder": "vae",
+      "bytes": 948461364,
+      "url": "https://huggingface.co/Comfy-Org/Pixal3D/resolve/main/vae/trellis_2_texture_vae_bf16.safetensors",
+      "used_by": "textured",
+      "license": "MIT"
+    },
+    {
+      "file": "dino_v3_L_naf_fp32.safetensors",
+      "folder": "clip_vision",
+      "bytes": 1215214176,
+      "url": "https://huggingface.co/Comfy-Org/Pixal3D/resolve/main/clip_vision/dino_v3_L_naf_fp32.safetensors",
+      "used_by": "textured",
+      "license": "DINOv3 License (Meta; the Comfy-Org repo is tagged MIT)"
+    },
+    {
+      "file": "birefnet.safetensors",
+      "folder": "background_removal",
+      "bytes": 444473596,
+      "url": "https://huggingface.co/Comfy-Org/BiRefNet/resolve/main/background_removal/birefnet.safetensors",
+      "used_by": "textured",
+      "license": "MIT"
     }
   ]
 }

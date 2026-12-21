@@ -15,6 +15,12 @@ model. Everything runs locally:
    file, `Textures/colormap.png`, shared by every model in the folder. Plus a
    preview render.
 
+For characters and hero weapons there is a second route, `textured`:
+**TRELLIS.2** makes the shape and a PBR texture (base colour,
+metallic-roughness, normal map) in one pass, so the model is smooth and looks
+like the concept art. Characters then get a humanoid rig with animation clips,
+and `attach` puts a weapon in their hand.
+
 Ask Claude for an asset ("make a bronze key with a blue gem, 3 options") and
 it runs the steps. It shows you the concepts and renders along the way.
 
@@ -36,6 +42,16 @@ Default models (the skill can download them after you agree):
 | qwen_3_4b_fp8_mixed.safetensors | 5.6 GB | Apache-2.0 |
 | ae.safetensors | 0.3 GB | Apache-2.0 |
 | hunyuan_3d_v2.1.safetensors | 7.4 GB | Tencent Hunyuan 3D 2.1 Community License: **not valid in the EU, UK and South Korea** |
+
+Optional, for the `textured` route (about 9 GB):
+
+| File | Size | License |
+|---|---|---|
+| trellis_2_int8_convrot.safetensors | 5.3 GB | MIT |
+| trellis_2_shape_vae_bf16.safetensors | 1.1 GB | MIT |
+| trellis_2_texture_vae_bf16.safetensors | 0.9 GB | MIT |
+| dino_v3_L_naf_fp32.safetensors | 1.2 GB | Meta DINOv3 License (check it for your use) |
+| birefnet.safetensors | 0.4 GB | MIT |
 
 Character rigging uses the Universal Animation Library by Quaternius
 (Standard, **CC0**), bundled in `skills/game-asset-pipeline/vendor/ual/`.
@@ -84,11 +100,12 @@ The result is `asset-out/items/key.glb` and
 
 ## Limits
 
-- Static props only: items, weapons, furniture, environment pieces.
-  Characters need a rig, so use kit models or Mixamo for them.
+- Characters must be concepted in a strict T-pose for the rig; `revise`
+  cannot move arms. The clips are the UAL Standard set (walk, run, sword
+  swings, hit, death): no spear thrusts or two-handed holds.
 - Very thin or intricate parts (chains, ribbons, filigree) don't survive the
   3D and cleanup steps. Ask for chunky shapes.
-- Colours come from the front view, so objects whose back looks different get
+- Palette route: colours come from the front view, so objects whose back looks different get
   front colours on the back.
 - Tested on Windows 11 with an AMD RX 9070 XT, ComfyUI 0.47 and Blender 5.3.
   Other setups should work but are untested.

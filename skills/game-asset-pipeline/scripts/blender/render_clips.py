@@ -29,7 +29,9 @@ bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.ops.import_scene.gltf(filepath=src)
 scene = bpy.context.scene
 arm = next(o for o in scene.objects if o.type == "ARMATURE")
-meshes = [o for o in scene.objects if o.type == "MESH" and o.find_armature() is arm]
+# skinned meshes, plus meshes parented to a bone (a weapon from `attach`)
+meshes = [o for o in scene.objects if o.type == "MESH" and (o.find_armature() is arm
+                                                            or (o.parent is arm and o.parent_type == "BONE"))]
 for o in list(scene.objects):
     if o.type == "MESH" and o not in meshes:
         o.hide_render = True          # the importer's bone-shape helpers

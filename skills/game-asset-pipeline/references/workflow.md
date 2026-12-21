@@ -9,6 +9,9 @@
 | clean | Blender `cleanup.py` | raw -> closed low-poly GLB, unit height | 30-90 s |
 | color | Blender `colorize.py` | clean GLB + concept -> textured GLB + atlas | ~10 s |
 | render | Blender `render.py` | GLB -> front / iso / top PNG + STAT line | ~5 s |
+| textured | ComfyUI, TRELLIS.2 + Blender `normalize_textured.py` | concept PNG -> smooth GLB + 3 PBR textures | ~1 min |
+| rig | Blender `rig_humanoid.py` | coloured or textured T-pose GLB -> skinned GLB + clips | 1-2 min |
+| attach | Blender `attach_weapon.py` | rigged GLB + weapon GLB -> `<name>_armed.glb` | ~10 s |
 
 On a fast NVIDIA card, concepts take a few seconds each and the shape stage
 takes under a minute.
@@ -238,6 +241,49 @@ Colours are clustered with extra weight on hue (warm/cool and green/magenta).
 This keeps a skin shadow and a grey of the same brightness apart. Two views
 need more colours: use `--k 12` or `--k 13` for a character.
 
+## Textured route (`textured`, TRELLIS.2)
+
+    textured <name> <concept.png> --pack <folder> [--faces 20000] [--texture 2048] [--height 1] [--head]
+
+Why it exists: on the palette route a character comes out faceted, lumpy at
+the neck and collar (the Hunyuan raw is stair-stepped there and front hair
+strands fuse with the collar) and one flat colour per triangle cannot carry
+anime line art, faces or motifs. More triangles or tuning did not fix it.
+
+What the graph does (`comfy_stages.textured_graph`, after ComfyUI's
+`3d_pixal3d_trellis2_image_to_model` template, TRELLIS.2 branch):
+1. BiRefNet removes the background; the object is cropped to 1024² on black.
+2. DINOv3 conditions TRELLIS.2: sparse structure (32³) -> shape -> upsampled
+   shape -> texture voxels.
+3. Remesh (512, solid) -> decimate to `faces` -> smooth normals -> UV unwrap ->
+   bake base colour + metallic/roughness from the voxels and a normal map
+   from the remeshed surface -> GLB.
+4. `normalize_textured.py` scales it to `--height`, puts the base at 0,
+   writes `Textures/<name>_basecolor.png`, `_mr.png`, `_normal.png` and
+   strips the embedded copies (three.js would load those instead).
+
+Notes:
+- Runs on AMD/ROCm with the int8 model (RX 9070 XT, about 1 min).
+- `upsample` 1536 cut everything past one x value off a wide T-pose (one arm,
+  half a leg; same on three seeds, the raw mesh already cut). 1024 keeps the
+  whole body. Lower it again if a flat cut shows up.
+- The back is made up by the model; no back-view concept is needed.
+- Eye colour can drift from the concept (gold came out teal).
+- Weapons: `--faces 4000 --texture 1024`, `--height` relative to the
+  character (1.15 for a spear a bit taller than him).
+
+## Weapon in hand (`attach`)
+
+    attach <character> <weapon> --pack <folder> [--bone hand_r] [--grip 0.4] [--tilt 15]
+
+Works on the glTF directly: the weapon's mesh, material and textures are
+appended and a node holding it becomes the child of the bone, so clips need
+no change. In the T-pose the grip point is half a hand (`--along 0.5` of
+`--hand-len 0.07`) past the wrist, and the weapon's length axis points
+forward, `--tilt` degrees up. With the arm down the fist still points forward,
+so a spear rests pointing ahead in idle, stands upright in walk, and swings
+with the sword clips. There is no thrust or two-handed clip in the UAL set.
+
 ## Rig step, humanoid mode (`scripts/blender/rig_humanoid.py`, default)
 
     rig <name> --pack <folder> [--ual <UAL1_Standard.glb>] [--clips-file clips.json]
@@ -256,6 +302,17 @@ need more colours: use `--k 12` or `--k 13` for a character.
 - `hair_01-03` down the back, `hairL_01-02` and `hairR_01-02` at the
   sides
 - `skirt_f/b/l/r`
+
+**Settings found on a T-posed anime character** (`rig.humanoid.*`):
+- `shoulder` 0.22 (was 0.35): at 0.35 the joint sat a third of the way down
+  the upper arm, the part inside it stayed with the clavicle, and lowered arms
+  grew flat "wings".
+- `hair_max_x` 0.2: the "hangs behind the body" hair test had no x limit, so
+  the back half of the T-posed arms was weighted to hair bones and stayed up.
+- `fill_nearest` on: the heat solve left 115 vertices unweighted on a TRELLIS
+  mesh (small islands at the hands); on `spine_02` they stayed at the T-pose
+  hands and stretched into long spikes.
+Both the palette and the textured lancer rig cleanly with these.
 
 **Joints:** measured from the mesh, the same way as Kenney mode. Elbow and
 wrist sit at fixed fractions of the arm. Knee and ankle use fractions of the
@@ -433,14 +490,16 @@ The `render` STAT line:
 - `center_xz` about 0
 - `size_xyz` with y equal to the target height
 - `materials=1` after colouring
+- textured route: `materials=1` and the three `Textures/<name>_*.png` reported `found`
 
 Also look at the renders: front for the silhouette, iso for depth, top for
 the footprint.
 
 ## Known limits
 
-- **Rigged or animated characters.** This pipeline makes static meshes.
-  Characters need a rig: use kit models (CC0 packs) or Mixamo.
+- **Animation set.** Clips come from the UAL "Standard" set: walking,
+  running, sword swings, hits, death. Weapon-specific moves (spear thrusts,
+  two-handed holds, bows) need another clip source or Mixamo.
 - **Multi-part objects that must stay separate.** Voxel remesh fuses parts
   that touch, and the thin and small-piece filters drop floating parts under
   5% of the main body.

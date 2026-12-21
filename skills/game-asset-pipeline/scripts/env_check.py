@@ -156,17 +156,19 @@ def check_nodes(cfg):
     except Exception as e:  # noqa: BLE001
         report("FAIL", "ComfyUI nodes", f"/object_info failed: {e}")
         return None
-    for stage in ("concept", "revise", "shape"):
+    for stage in ("concept", "revise", "shape", "textured"):
+        bad = "WARN" if stage in comfy_stages.OPTIONAL_STAGES else "FAIL"
         try:
             need = comfy_stages.required_nodes(cfg, stage)
         except Exception as e:  # noqa: BLE001
-            report("FAIL", f"{stage} workflow", f"cannot read: {e}")
+            report(bad, f"{stage} workflow", f"cannot read: {e}")
             continue
         missing = [n for n in need if n not in info]
         src = (cfg["concept"].get("revise_workflow") if stage == "revise" else cfg[stage].get("workflow")) or "built-in graph"
         if missing:
-            report("FAIL", f"{stage} nodes", f"missing {', '.join(missing)} ({src})",
-                   "Update ComfyUI, or install the custom node pack that provides them.")
+            report(bad, f"{stage} nodes", f"missing {', '.join(missing)} ({src})",
+                   "Update ComfyUI, or install the custom node pack that provides them."
+                   + (" Only `textured` needs them." if stage == "textured" else ""))
         else:
             report("PASS", f"{stage} nodes", f"{len(need)} node types available ({src})")
     return info
@@ -182,6 +184,7 @@ def check_models(cfg, info, download=False):
             report("INFO", f"{stage} models", "custom workflow: model files are not checked, "
                    "the --smoke-gpu test will show whether it runs")
             continue
+        bad = "WARN" if stage in comfy_stages.OPTIONAL_STAGES else "FAIL"
         for node, inp, key in reqs:
             want = cfg[stage]["models"][key]
             options = []
@@ -193,12 +196,12 @@ def check_models(cfg, info, download=False):
             else:
                 m = known.get(want)
                 if m:
-                    report("FAIL", f"model {want}", f"{stage}, missing ({gb(m['bytes'])}, license: {m['license']})",
+                    report(bad, f"model {want}", f"{stage}, missing ({gb(m['bytes'])}, license: {m['license']})",
                            f"Download to <models>/{m['folder']}/ from {m['url']}\n"
                            "or rerun with --download after the user agrees.")
                     missing.append(m)
                 else:
-                    report("FAIL", f"model {want}", f"{stage}, missing and no download URL in config",
+                    report(bad, f"model {want}", f"{stage}, missing and no download URL in config",
                            "Put the file in the ComfyUI models folder it belongs to, or fix the name in config.")
     if missing:
         total = sum(m["bytes"] for m in missing)

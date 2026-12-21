@@ -27,6 +27,12 @@ loaded.
 | `shape.models.checkpoint` | Hunyuan3D-2.1 | For the built-in graph |
 | `shape.params.*` | 30 steps, cfg 5, octree 256 | `octree` = mesh resolution (128 is faster but coarser) |
 | `shape.workflow` | "" | Path to your own API-format workflow |
+| `textured.models.*` | TRELLIS.2 files | `unet`, `shape_vae`, `texture_vae`, `clip_vision` (DINOv3), `bg_removal` (BiRefNet) |
+| `textured.params.faces`, `texture` | 20000, 2048 | Triangle target and texture size of the `textured` output |
+| `textured.params.upsample` | 1024 | Detail resolution of the shape. 1536 is ComfyUI's template value, but it cut a wide T-pose flat on one side |
+| `textured.params.remesh` | 512 | Remesh grid before decimation |
+| `textured.params.*_steps`, `seed` | 12/20/12/12, 42 | Sampler steps per stage (structure, shape, upsample, texture) |
+| `textured.workflow` | "" | Own API-format workflow for `textured` (must save one textured GLB) |
 | `cleanup.max_tris` | 800 | Triangle budget |
 | `cleanup.planar_angle` | 5 | Planar dissolve angle (degrees) |
 | `cleanup.voxel_div` | 120 | Remesh voxel = height / this |
@@ -35,7 +41,11 @@ loaded.
 | `target.height` | 1.0 | Model height after scaling |
 | `target.texture_dir`, `texture_name` | `Textures`, `colormap.png` | Atlas path relative to the GLB (written into the GLB as its uri) |
 | `target.atlas_size`, `atlas_grid` | 512, 8 | Atlas pixels and cells per side |
-| `model_files` | the 4 default files | Name, folder, size, URL and license used by `check` / `--download` |
+| `rig.humanoid.shoulder` | 0.22 | Shoulder joint x, fraction of the half width (arm tip to tip / 2). `--shoulder` |
+| `rig.humanoid.hair_max_x` | 0.2 | Hair region's x limit, same unit; 0 = none. `--hair-max-x` |
+| `rig.humanoid.fill_nearest` | true | Heat-unweighted vertices copy their nearest weighted vertex. `--no-fill` turns it off |
+| `rig.shoulder` | 0.35 | Shoulder joint for `--mode kenney` |
+| `model_files` | 9 files (4 default + 5 `textured`) | Name, folder, size, URL and license used by `check` / `--download` |
 
 ## Example: a project file
 
@@ -55,7 +65,7 @@ Z-Image checkpoint or an fp8 Hunyuan. Change the `models` names, then add
 entries to `model_files` if you want `check` to offer downloads for them.
 
 **A different model family.** This covers, for example, Flux or Qwen-Image
-for concepts, or TRELLIS.2 for shapes.
+for concepts, or another image-to-3D model for shapes.
 
 1. Build the workflow in the ComfyUI UI and make sure it runs there.
 2. Export it with *Workflow > Export (API)*.
@@ -64,15 +74,16 @@ for concepts, or TRELLIS.2 for shapes.
    | Placeholder | Stage | Value |
    |---|---|---|
    | `{{prompt}}` | concept | full prompt (style suffix included) |
-   | `{{seed}}` | both | integer seed |
+   | `{{seed}}` | all | integer seed |
    | `{{width}}`, `{{height}}` | concept | from `concept.params` |
-   | `{{image}}` | shape, revise | uploaded image name (for LoadImage) |
+   | `{{image}}` | shape, revise, textured | uploaded image name (for LoadImage) |
    | `{{denoise}}` | revise | the `--strength` value |
-   | `{{prefix}}` | both | output filename prefix (for SaveImage / SaveGLB) |
+   | `{{prefix}}` | all | output filename prefix (for SaveImage / SaveGLB) |
+   | `{{faces}}`, `{{texture}}` | textured | triangle target and texture size |
 
    A value that is exactly `"{{seed}}"` becomes a number. Inside longer
    strings, placeholders are replaced as text.
-4. Set `concept.workflow` or `shape.workflow` to the file path.
+4. Set `concept.workflow`, `shape.workflow` or `textured.workflow` to the file path.
 5. Run `make_asset.py check` (nodes) and `check --smoke-gpu` (it really runs).
 
 The concept workflow must save one image. The shape workflow must save one

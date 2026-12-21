@@ -7,8 +7,10 @@
   python make_asset.py shape  <name> <concept.png> [--seed S]
   python make_asset.py clean  <name> [--tris N] [--voxel-div V] [--thin-voxels T] [--face concept.png]
   python make_asset.py color  <name> <concept.png> [--pack DIR] [--k N]
+  python make_asset.py textured <name> <concept.png> [--pack DIR] [--faces N] [--texture PX] [--height H] [--seed S] [--reshape]
   python make_asset.py rig    <name> --pack DIR [--ual UAL1_Standard.glb] [--clips-file clips.json]
   python make_asset.py rig    <name> --pack DIR --mode kenney --template game_char.glb [--shoulder 0.35]
+  python make_asset.py attach <name> <weapon> --pack DIR [--bone hand_r] [--grip 0.4] [--tilt 15]
   python make_asset.py render <file.glb> [--texture] [--head] [--backbase]
 
 Files:
@@ -19,6 +21,11 @@ Files:
 
 `rig` replaces <pack>/<name>.glb with a skinned, animated version (the static
 one is kept as work/<name>/static.glb) and writes <pack>/<name>_clips.png.
+
+`textured` (TRELLIS.2) is the other route: shape + PBR texture in one pass, smooth
+shading, its own textures <pack>/<texture_dir>/<name>_{basecolor,mr,normal}.png
+instead of a cell of the shared atlas. Use it for characters; `rig` and `attach`
+work on its output the same way. `attach` writes <pack>/<name>_armed.glb.
 
 `build` reuses work/<name>/raw.glb when it exists (the 3D stage is the slow one);
 pass --reshape to generate it again.
@@ -121,6 +128,42 @@ def cmd_build(cfg, a):
     cmd_color(cfg, a)
 
 
+def cmd_textured(cfg, a):
+    t = cfg["target"]
+    w = work(cfg, a.name)
+    pack = out_root(cfg) / (a.pack or "assets")
+    raw = w / "textured.glb"
+    if a.reshape or not raw.exists():
+        comfy_stages.make_textured(cfg, a.concept, raw, seed=a.seed, faces=a.faces, texture=a.texture)
+    else:
+        print(f"TEXTURED reusing {raw} (pass --reshape to regenerate)")
+    run_blender(cfg, "normalize_textured.py", [raw, pack, a.name, a.height or t["height"], t["texture_dir"]],
+                echo_prefixes=("TEXTURE", "EXPORT"))
+    glb = pack / f"{a.name}.glb"
+    (w / "static.glb").write_bytes(glb.read_bytes())    # `rig` starts from this unrigged copy
+    run_blender(cfg, "render.py", [glb, pack / f"{a.name}.png", "texture"])
+    print(f"RESULT {glb}")
+    print(f"PREVIEW {pack / (a.name + '.png')}")
+    if a.head:
+        run_blender(cfg, "render.py", [glb, pack / f"{a.name}_head.png", "texture", "head"])
+        print(f"PREVIEW {pack / (a.name + '_head.png')}")
+
+
+def cmd_attach(cfg, a):
+    pack = out_root(cfg) / (a.pack or "assets")
+    char, weapon = pack / f"{a.name}.glb", pack / f"{a.weapon}.glb"
+    for f in (char, weapon):
+        if not f.exists():
+            raise SystemExit(f"attach: {f} not found (both models must be in the same pack)")
+    out = pack / f"{a.out or a.name + '_armed'}.glb"
+    run_blender(cfg, "attach_weapon.py", [char, weapon, out, a.bone, a.grip, a.tilt, a.along, a.hand_len],
+                echo_prefixes=("ATTACH",))
+    sheet = out.with_name(out.stem + "_clips.png")
+    run_blender(cfg, "render_clips.py", [out, sheet, a.clips or ""], echo_prefixes=("RENDER", "CLIPS"))
+    print(f"RESULT {out}")
+    print(f"PREVIEW {sheet}")
+
+
 def cmd_render(cfg, a):
     src = Path(a.glb).resolve()
     dst = src.with_suffix(".png")
@@ -158,8 +201,8 @@ def cmd_rig(cfg, a):
                                         a.shoulder if a.shoulder is not None else rc.get("shoulder", 0.35),
                                         rc.get("blend", 0.03)], echo_prefixes=echo)
         else:
-            ual = a.ual or rc.get("ual")
-            if not ual or not Path(ual).expanduser().exists():
+            ual = ual_path(cfg, a.ual)
+            if not ual:
                 raise SystemExit(
                     "rig: humanoid mode needs the Universal Animation Library GLB (Quaternius, CC0).\n"
                     "  Download 'Universal Animation Library[Standard].zip' (free) from\n"
@@ -168,8 +211,12 @@ def cmd_rig(cfg, a):
             clips = Path(a.clips_file or rc.get("clips", "clips.humanoid.json"))
             if not clips.is_absolute():
                 clips = SCRIPTS.parent / clips
-            run_blender(cfg, "rig_humanoid.py", [src, ual, glb, clips.resolve(),
-                                                 rc.get("fps", 30)], echo_prefixes=echo)
+            h = rc.get("humanoid", {})
+            run_blender(cfg, "rig_humanoid.py", [src, ual, glb, clips.resolve(), rc.get("fps", 30),
+                                                 a.shoulder if a.shoulder is not None else h.get("shoulder", 0.22),
+                                                 a.hair_max_x if a.hair_max_x is not None else h.get("hair_max_x", 0.2),
+                                                 int(h.get("fill_nearest", True) and not a.no_fill)],
+                        echo_prefixes=echo)
     finally:
         src.unlink(missing_ok=True)
     sheet = pack / f"{a.name}_clips.png"
@@ -244,7 +291,36 @@ def main():
     p.add_argument("--ual", help="humanoid: another UAL1_Standard.glb (default: the one in vendor/ual/)")
     p.add_argument("--clips-file", help="humanoid: clip map json (default clips.humanoid.json)")
     p.add_argument("--template", help="kenney: a rigged character .glb of the game (Kenney mini-character rig)")
-    p.add_argument("--shoulder", type=float, help="shoulder joint, fraction of the half width (default 0.35)")
+    p.add_argument("--shoulder", type=float,
+                   help="shoulder joint, fraction of the half width (humanoid default 0.22, kenney 0.35); "
+                        "arms that fold into 'wings' when lowered want it smaller")
+    p.add_argument("--hair-max-x", type=float,
+                   help="humanoid: hair region's x limit, fraction of the half width (default 0.2, 0 = none)")
+    p.add_argument("--no-fill", action="store_true",
+                   help="humanoid: leave heat-unweighted vertices on spine_02 (old behaviour)")
+    p.add_argument("--clips", help="clips in the preview sheet, comma separated")
+
+    p = sub.add_parser("textured", help="TRELLIS.2: concept -> smooth, PBR-textured GLB in the pack (characters)")
+    p.add_argument("name")
+    p.add_argument("concept")
+    p.add_argument("--pack")
+    p.add_argument("--faces", type=int, help="triangle target (default textured.params.faces, 20000)")
+    p.add_argument("--texture", type=int, help="texture size in px (default 2048)")
+    p.add_argument("--height", type=float, help="model height (default target.height)")
+    p.add_argument("--seed", type=int)
+    p.add_argument("--reshape", action="store_true", help="run TRELLIS.2 again instead of reusing work/<name>/textured.glb")
+    p.add_argument("--head", action="store_true", help="also render a head close-up (characters)")
+
+    p = sub.add_parser("attach", help="put a weapon from the same pack into a rigged character's hand")
+    p.add_argument("name", help="the rigged character")
+    p.add_argument("weapon", help="the weapon model's name in the pack")
+    p.add_argument("--pack")
+    p.add_argument("--bone", default="hand_r")
+    p.add_argument("--grip", type=float, default=0.4, help="where the hand holds it, fraction of its height from the base")
+    p.add_argument("--tilt", type=float, default=15, help="degrees the tip points up from straight forward (T-pose)")
+    p.add_argument("--along", type=float, default=0.5, help="grip point along the hand, fraction of --hand-len")
+    p.add_argument("--hand-len", type=float, default=0.07, help="hand length in model units (height 1)")
+    p.add_argument("--out", help="output name (default <name>_armed)")
     p.add_argument("--clips", help="clips in the preview sheet, comma separated")
 
     p = sub.add_parser("render")
@@ -257,7 +333,8 @@ def main():
     a = ap.parse_args()
     cfg = load_config()
     {"check": cmd_check, "concepts": cmd_concepts, "revise": cmd_revise, "build": cmd_build, "shape": cmd_shape,
-     "clean": cmd_clean, "color": cmd_color, "rig": cmd_rig, "render": cmd_render}[a.cmd](cfg, a)
+     "clean": cmd_clean, "color": cmd_color, "rig": cmd_rig, "render": cmd_render, "textured": cmd_textured,
+     "attach": cmd_attach}[a.cmd](cfg, a)
 
 
 if __name__ == "__main__":

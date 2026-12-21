@@ -27,7 +27,13 @@ fingers, plus spring chains for hair and skirt:
    bones), LINEAR keys at `fps`.
 
 Usage: blender --background --factory-startup --python rig_humanoid.py --
-       <in.glb> <ual.glb> <out.glb> <clips.json> [fps=30]
+       <in.glb> <ual.glb> <out.glb> <clips.json> [fps=30] [shoulder=0.22] [hair_max_x=0.2] [fill_nearest=1]
+  shoulder     shoulder joint x as a fraction of the half width (arm tip to tip / 2). Too far out
+               and the T-posed upper arm stays with the clavicle: "wings" when the arms drop.
+  hair_max_x   the "hair hangs behind the body" region only reaches this fraction of the half
+               width; without it the back of T-posed arms counts as hair. 0 = no limit.
+  fill_nearest 1: vertices the heat solve leaves unweighted copy their nearest weighted vertex
+               (0: they go to spine_02 and stretch into spikes when the hands move).
 clips.json: [{"name": "walk", "src": "Jog_Fwd_Loop", "loop": true, "mirror": false}, ...]
 """
 import json
@@ -43,6 +49,9 @@ a = sys.argv[sys.argv.index("--") + 1:]
 src_glb, ual_glb, dst = (os.path.abspath(p) for p in a[:3])
 CLIPS = json.load(open(a[3], encoding="utf-8"))
 FPS = int(a[4]) if len(a) > 4 and a[4] else 30
+SHOULDER = float(a[5]) if len(a) > 5 and a[5] != "" else 0.22
+HAIR_MAX_X = float(a[6]) if len(a) > 6 and a[6] != "" else 0.2
+FILL_NEAREST = (a[7] not in ("0", "false", "False")) if len(a) > 7 and a[7] != "" else True
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from glb_external_tex import strip_embedded_images  # noqa: E402
 from gltf_anim import add_accessor, read_glb, write_glb  # noqa: E402
@@ -170,7 +179,7 @@ for side, sgn in (("l", 1), ("r", -1)):
 outer = np.abs(x) > 0.75 * half_w
 arm_y, arm_z = np.median(y[outer]), np.median(z[outer])
 arm_r = np.percentile(np.hypot(y[outer] - arm_y, z[outer] - arm_z), 95)
-shoulder_x = 0.35 * half_w
+shoulder_x = SHOULDER * half_w
 neck = arm_z + arm_r
 hip_z = crotch + 0.04 * H
 body_y = (legs["l"][1] + legs["r"][1]) / 2
@@ -304,7 +313,18 @@ for v in me.vertices:
             W[v.index, col[n]] = g.weight
 empty = W.sum(1) < 1e-6
 print("WEIGHTS heat_unweighted=%d" % empty.sum(), flush=True)
-W[empty, col["spine_02"]] = 1.0
+if FILL_NEAREST and empty.any() and (~empty).any():
+    # small islands the heat solve missed: copy the nearest weighted vertex, so they move with it
+    from mathutils.kdtree import KDTree
+    ok = np.nonzero(~empty)[0]
+    kd = KDTree(len(ok))
+    for k, i in enumerate(ok):
+        kd.insert(me.vertices[i].co, k)
+    kd.balance()
+    for i in np.nonzero(empty)[0]:
+        W[i] = W[ok[kd.find(me.vertices[i].co)[1]]]
+else:
+    W[empty, col["spine_02"]] = 1.0
 
 
 def smooth(e0, e1, t):
@@ -327,6 +347,8 @@ def chain_weights(zv, joints):
 bw = 0.04 * H
 below_neck = smooth(neck + bw, neck - bw, z)                 # 1 under the head
 behind = smooth(body_back - 0.02 * H, body_back + 0.02 * H, y)
+if HAIR_MAX_X > 0:                                           # keep the backs of the arms out of the hair
+    behind = behind * smooth(HAIR_MAX_X * half_w, 0.8 * HAIR_MAX_X * half_w, np.abs(x))
 beside = smooth(side_x - 0.03 * H, side_x + 0.03 * H, np.abs(x)) * smooth(arm_z - arm_r, arm_z - 2 * arm_r, z)
 hair_w = np.clip(np.maximum(behind, beside) * below_neck * (z > hair_bottom - 0.03 * H), 0, 1)
 back_part = behind >= beside

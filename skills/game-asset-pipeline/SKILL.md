@@ -1,12 +1,24 @@
 ---
 name: game-asset-pipeline
-description: Make game-ready low-poly 3D models (GLB + shared palette texture atlas) from a text prompt, locally, with ComfyUI (Z-Image Turbo concept art, Hunyuan3D-2.1 image-to-3D) and Blender (cleanup, decimation, palette colouring, export). Use when the user asks to create, generate or model a 3D prop/item/asset for a game, wants concept options for one, asks to check or set up the asset pipeline environment, or to test whether it works.
+description: Make game-ready 3D models (GLB) from a text prompt, locally, with ComfyUI and Blender. Two routes - low-poly props with a shared palette atlas (Z-Image Turbo concept art, Hunyuan3D-2.1, Blender cleanup and palette colouring), and smooth PBR-textured characters and weapons (TRELLIS.2) - plus a humanoid rig with animation clips and weapon attachment. Use when the user asks to create, generate or model a 3D prop/item/asset for a game, wants concept options for one, asks to check or set up the asset pipeline environment, or to test whether it works.
 ---
 
 # Game asset pipeline
 
-Prompt -> concept images -> user picks one -> 3D shape -> Blender cleanup ->
-palette colouring -> GLB with an external shared texture atlas -> preview render.
+Prompt -> concept images -> user picks one -> 3D model -> preview render, by one
+of two routes:
+
+- **Palette (props):** Hunyuan3D-2.1 shape -> Blender cleanup and decimation ->
+  one flat colour per triangle -> GLB on a shared palette atlas. Faceted
+  low-poly look, tiny files, many models share one texture.
+- **Textured (characters, hero weapons):** TRELLIS.2 makes shape and PBR texture
+  together -> smooth-shaded GLB with its own base colour, metallic-roughness and
+  normal maps. Use it whenever the model must look like the concept art (faces,
+  anime outfits, motifs). The palette route cannot reach that, whatever the
+  tuning.
+
+Characters then get a humanoid rig with clips (`rig`), and a weapon in hand
+(`attach`).
 
 Everything runs locally: ComfyUI's HTTP API and Blender in background mode.
 All scripts are in `scripts/` next to this file. Paths below are relative to
@@ -32,6 +44,8 @@ Read every FAIL/WARN line and its `->` hint. Then:
 - **Integrated GPU selected**: ComfyUI needs `--cuda-device <n>`. Changing
   launch args is a settings change: explain it and ask first.
 - **Models missing**: show the list with sizes and licenses from the output.
+  The five `textured` models (TRELLIS.2, about 9 GB) only WARN: download them
+  when the user wants the textured route. DINOv3 has Meta's own license.
   Ask before downloading. Hunyuan3D-2.1's license excludes the EU, UK and
   South Korea, so ask where the user is if you don't know. On a yes, run
   `python scripts/env_check.py --download` in the background (tens of GB).
@@ -61,6 +75,10 @@ The defaults match a three.js game:
 - Base colour from a shared 512² palette atlas at `Textures/colormap.png`,
   next to the GLBs.
 - Base at y=0, centred on X/Z, facing +Z, height 1.
+
+The textured route writes `<pack>/Textures/<name>_basecolor.png`,
+`<name>_mr.png` and `<name>_normal.png` instead of a cell of the shared atlas.
+Mixing both routes in one pack is fine.
 
 If the user's game has its own rules (texture path, height, triangle budget),
 write them into `asset-pipeline.json`. Don't pass them as one-off flags.
@@ -100,13 +118,26 @@ wherever a step below says so.
        would need an instruction-based edit model (see `references/workflow.md`).
    - Say the gender, age and art style explicitly. Anything not stated is
      the model's choice and can change between runs.
-2. **Build.** Run
+2. **Build (palette route).** Run
    `python scripts/make_asset.py build <name> <chosen.png> --pack <folder> [--tris N]`.
    - The shape stage takes about 3 min.
    - Pick a triangle budget from the object's complexity. Simple props need
      300-500 triangles. Detailed ones need 600-900.
    - Use one pack folder per family of assets. All models in a folder share
      one atlas.
+2b. **Textured (characters, weapons).** Run
+   `python scripts/make_asset.py textured <name> <chosen.png> --pack <folder> [--head]`.
+   - About 1 min on a 16 GB GPU. Output: 20k triangles, 2048 px textures
+     (`--faces`, `--texture`; weapons: `--faces 4000 --texture 1024`).
+   - `--height` sets the model height (a spear a bit taller than its
+     character: `--height 1.15`).
+   - The concept style matters: the default `concept.style` asks for faceted
+     low poly. For this route set an anime/painted style in
+     `asset-pipeline.json`, or pass `--no-style` with the style in the prompt.
+   - Reuses `work/<name>/textured.glb`; `--reshape` runs TRELLIS.2 again,
+     `--seed` gives another take.
+   - If a side of the model is cut off flat, `textured.params.upsample` is too
+     high for its width (1536 cut a T-pose's arm on every seed; 1024 is safe).
 3. **Inspect.** Look at `work/<name>/clean.png` (grey shape) and
    `<pack>/<name>.png` (coloured), then send them to the user.
    - Check for torn or twisted parts, spikes, lost features, and wrong
@@ -132,6 +163,10 @@ wherever a step below says so.
        Match those names to the clip names the game plays.
    - The UAL file ships with the skill (`vendor/ual/`, CC0). `--ual` points
      to another copy.
+   - Arms folding into "wings" when lowered: the shoulder joint is too far
+     out; lower `--shoulder` (default 0.22). Thin spikes from the hands: leave
+     `rig.humanoid.fill_nearest` on. Arms dragged by the hair sway: lower
+     `--hair-max-x` (default 0.2).
    - `--mode kenney --template <game_character.glb>` reuses a Kenney
      mini-character game's own 7-bone rig and clips. It is quick, but the
      motion is blocky: arms float half raised while walking.
@@ -143,9 +178,20 @@ wherever a step below says so.
      - limbs pulling the body along
    - Tuning: `SPRING` in `scripts/blender/rig_humanoid.py`. See
      `references/workflow.md`.
-5. **Deliver.**
-   - The deliverable is `<pack>/<name>.glb` plus
-     `<pack>/<texture_dir>/<texture_name>`.
+5. **Weapon in hand.** With the character and the weapon in the same pack:
+   `python scripts/make_asset.py attach <character> <weapon> --pack <folder>`.
+   - Writes `<pack>/<character>_armed.glb` (the weapon is a child of
+     `hand_r`, so every clip moves it) and `<character>_armed_clips.png`.
+     The unarmed GLB stays, for games that attach weapons in code.
+   - `--grip` (where along the weapon the hand is, from the base, default
+     0.4), `--tilt` (tip angle up from forward in the T-pose, default 15),
+     `--bone hand_l` for the other hand.
+   - The UAL clips are sword-style swings; there is no spear thrust or
+     two-handed hold. Say so.
+6. **Deliver.**
+   - The deliverable is `<pack>/<name>.glb` plus its textures:
+     `<pack>/<texture_dir>/<texture_name>` (palette) or
+     `<pack>/<texture_dir>/<name>_*.png` (textured).
    - When copying into the game, copy the whole pack folder. Never let it
      overwrite a different atlas that other models already use. If the
      target folder already has one, colour into a copy of that folder so the
@@ -163,11 +209,14 @@ wherever a step below says so.
 - **Licenses.** Before using a model the user swaps in, check its license
   with them.
 - **Don't pass a bad model off as done.** Some things the pipeline can't
-  produce well: thin or intricate parts, characters needing a rig,
-  multi-material objects whose back differs from the front. Say so, and
-  suggest a simpler concept, a kit model, or a manual fix.
+  produce well: on the palette route, thin or intricate parts, faces and
+  multi-material objects whose back differs from the front (offer the
+  textured route); on either route, mechanics the clips don't have (a spear
+  thrust). Say so, and suggest a simpler concept, the other route, a kit
+  model, or a manual fix.
 - **Swapping models.** The user can change any model or parameter in
-  `asset-pipeline.json`, or point `concept.workflow` / `shape.workflow` at
+  `asset-pipeline.json`, or point `concept.workflow` / `shape.workflow` /
+  `textured.workflow` at
   their own ComfyUI API-format workflow (`references/config.md`). After a
   change, run `check` and `check --smoke-gpu`.
 

@@ -1,8 +1,9 @@
 """ComfyUI stages: text -> concept images, concept image -> raw 3D shape.
 
-Default graphs are Z-Image Turbo (concept) and Hunyuan3D-2.1 (shape), built from
-config. Set concept.workflow / shape.workflow to an API-format JSON file to use
-any other model; see references/config.md for the placeholders.
+Default graphs are Z-Image Turbo (concept), Hunyuan3D-2.1 (shape) and TRELLIS.2
+(textured: shape + PBR texture in one pass), built from config. Set
+concept.workflow / shape.workflow / textured.workflow to an API-format JSON file
+to use any other model; see references/config.md for the placeholders.
 """
 import time
 from pathlib import Path
@@ -65,11 +66,88 @@ def shape_graph(cfg, image_name, seed, prefix):
     }
 
 
+def textured_graph(cfg, image_name, seed, prefix, faces=None, texture=None):
+    """TRELLIS.2: image -> shape + PBR texture, decimated, UV-unwrapped and baked.
+
+    Follows ComfyUI's 3d_pixal3d_trellis2_image_to_model template (TRELLIS.2 branch).
+    upsample 1536 cut one side off a wide T-pose (all seeds, AMD/ROCm); 1024 keeps it.
+    """
+    m, p = cfg["textured"]["models"], cfg["textured"]["params"]
+    faces = faces or p["faces"]
+    texture = texture or p["texture"]
+    ks = lambda model, pos, lat, s, steps, cfg_, sched="normal": {  # noqa: E731
+        "class_type": "KSampler", "inputs": {"model": model, "positive": [pos, 0], "negative": [pos, 1],
+                                             "latent_image": lat, "seed": s, "steps": steps, "cfg": cfg_,
+                                             "sampler_name": "euler", "scheduler": sched, "denoise": 1}}
+    return {
+        "img": {"class_type": "LoadImage", "inputs": {"image": image_name}},
+        "bgm": {"class_type": "LoadBackgroundRemovalModel", "inputs": {"bg_removal_name": m["bg_removal"]}},
+        "bg": {"class_type": "RemoveBackground", "inputs": {"bg_removal_model": ["bgm", 0], "image": ["img", 0]}},
+        "crop": {"class_type": "ImageCropToMask", "inputs": {"images": ["img", 0], "masks": ["bg", 0], "width": 1024,
+                                                             "height": 1024, "pad_factor": 1.1, "grow_mask": 0,
+                                                             "background": "#000000"}},
+        "clipv": {"class_type": "CLIPVisionLoader", "inputs": {"clip_name": m["clip_vision"]}},
+        "cond": {"class_type": "Trellis2Conditioning", "inputs": {"clip_vision_model": ["clipv", 0], "image": ["crop", 0]}},
+        "unet": {"class_type": "UNETLoader", "inputs": {"unet_name": m["unet"], "weight_dtype": "default"}},
+        "svae": {"class_type": "VAELoader", "inputs": {"vae_name": m["shape_vae"]}},
+        "tvae": {"class_type": "VAELoader", "inputs": {"vae_name": m["texture_vae"]}},
+        # 1. sparse structure
+        "m_s1": {"class_type": "CFGOverride", "inputs": {"model": ["unet", 0], "cfg": 1, "start_percent": 0.667, "end_percent": 1}},
+        "m_s2": {"class_type": "RescaleCFG", "inputs": {"model": ["m_s1", 0], "multiplier": 0.7}},
+        "m_s3": {"class_type": "ModelSamplingSD3", "inputs": {"model": ["m_s2", 0], "shift": 5}},
+        "lat0": {"class_type": "EmptyTrellis2LatentStructure", "inputs": {"batch_size": 1}},
+        "ks_struct": ks(["m_s3", 0], "cond", ["lat0", 0], seed + 14, p["structure_steps"], 7.5),
+        "vox": {"class_type": "VaeDecodeStructureTrellis2", "inputs": {"samples": ["ks_struct", 0], "vae": ["svae", 0],
+                                                                       "resolution": "32"}},
+        # 2. shape, then upsampled shape
+        "m_h1": {"class_type": "CFGOverride", "inputs": {"model": ["unet", 0], "cfg": 1, "start_percent": 0.769, "end_percent": 1}},
+        "m_h2": {"class_type": "RescaleCFG", "inputs": {"model": ["m_h1", 0], "multiplier": 0.5}},
+        "shp": {"class_type": "Trellis2ShapeStage", "inputs": {"positive": ["cond", 0], "negative": ["cond", 1], "voxel": ["vox", 0]}},
+        "ks_shape": ks(["m_h2", 0], "shp", ["shp", 2], seed, p["shape_steps"], 7.5),
+        "up": {"class_type": "Trellis2UpsampleStage", "inputs": {"positive": ["shp", 0], "negative": ["shp", 1],
+                                                                 "shape_latent": ["ks_shape", 0], "vae": ["svae", 0],
+                                                                 "target_resolution": p["upsample"]}},
+        "ks_up": ks(["m_h2", 0], "up", ["up", 2], seed, p["upsample_steps"], 7.5, "simple"),
+        "mesh": {"class_type": "VaeDecodeShapeTrellis", "inputs": {"samples": ["ks_up", 0], "vae": ["svae", 0]}},
+        # 3. texture voxels
+        "txs": {"class_type": "Trellis2TextureStage", "inputs": {"positive": ["up", 0], "negative": ["up", 1],
+                                                                 "shape_latent": ["ks_up", 0]}},
+        "ks_tex": ks(["unet", 0], "txs", ["txs", 2], seed + 1, p["texture_steps"], 1),
+        "tvox": {"class_type": "VaeDecodeTextureTrellis", "inputs": {"samples": ["ks_tex", 0], "vae": ["tvae", 0],
+                                                                     "shape_subdivides": ["mesh", 1]}},
+        # 4. game mesh: remesh, decimate, smooth normals, unwrap, bake colour/PBR + normal map
+        "rem": {"class_type": "RemeshMesh", "inputs": {"mesh": ["mesh", 0], "resolution": p["remesh"],
+                                                       "sign_mode": "solid", "sign_mode.fill": 20.0, "sign_mode.qef": False,
+                                                       "band": 1, "project_back": 0, "fix_poles": False, "smooth_iters": 20,
+                                                       "drop_small_components": 0.01, "precluster_max_verts": 20000000}},
+        "dec": {"class_type": "DecimateMesh", "inputs": {"mesh": ["rem", 0], "target_face_count": faces,
+                                                         "placement_mode": "midpoint"}},
+        "sm": {"class_type": "MeshSmoothNormals", "inputs": {"mesh": ["dec", 0], "crease_angle": 180}},
+        "uv": {"class_type": "UnwrapMesh", "inputs": {"mesh": ["sm", 0], "segmenter": "pec", "resolution": texture,
+                                                      "padding": 2, "weld_distance": 0.0002}},
+        "bake": {"class_type": "BakeTextureFromVoxel", "inputs": {"mesh": ["uv", 0], "voxel_colors": ["tvox", 0],
+                                                                  "reference_mesh": ["mesh", 0], "texture_size": texture}},
+        "nrm": {"class_type": "BakeNormalMapFromMesh", "inputs": {"low_poly": ["uv", 0], "high_poly": ["rem", 0],
+                                                                  "resolution": texture, "cage_distance": 0.05,
+                                                                  "ignore_backfaces": True}},
+        "app": {"class_type": "ApplyTextureToMesh", "inputs": {"mesh": ["uv", 0], "base_color": ["bake", 0],
+                                                               "metallic": ["bake", 1], "roughness": ["bake", 2],
+                                                               "normal_map": ["nrm", 0]}},
+        "sm2": {"class_type": "MeshSmoothNormals", "inputs": {"mesh": ["app", 0], "crease_angle": 180}},
+        "save": {"class_type": "SaveGLB", "inputs": {"mesh": ["sm2", 0], "filename_prefix": prefix}},
+    }
+
+
 # What the default graphs need from ComfyUI: (node class, input name, model file key)
 DEFAULT_REQUIREMENTS = {
     "concept": [("UNETLoader", "unet_name", "unet"), ("CLIPLoader", "clip_name", "clip"), ("VAELoader", "vae_name", "vae")],
     "shape": [("ImageOnlyCheckpointLoader", "ckpt_name", "checkpoint")],
+    "textured": [("UNETLoader", "unet_name", "unet"), ("VAELoader", "vae_name", "shape_vae"),
+                 ("VAELoader", "vae_name", "texture_vae"), ("CLIPVisionLoader", "clip_name", "clip_vision"),
+                 ("LoadBackgroundRemovalModel", "bg_removal_name", "bg_removal")],
 }
+# Stages that are optional: missing nodes or models only WARN in `check`.
+OPTIONAL_STAGES = {"textured"}
 
 
 def required_nodes(cfg, stage):
@@ -83,6 +161,8 @@ def required_nodes(cfg, stage):
         g = fill_workflow(cfg[stage]["workflow"], {})
     elif stage == "concept":
         g = concept_graph(cfg, "x", 0, "x")
+    elif stage == "textured":
+        g = textured_graph(cfg, "x.png", 0, "x")
     else:
         g = shape_graph(cfg, "x.png", 0, "x")
     return sorted({n["class_type"] for n in g.values() if isinstance(n, dict) and "class_type" in n})
@@ -170,4 +250,27 @@ def make_shape(cfg, image, out_glb, seed=None):
         raise RuntimeError("shape graph produced no mesh file")
     dst = comfy.download(files[0], out_glb)
     print(f"SHAPE {dst}  {dst.stat().st_size / 1e6:.1f} MB  {time.time() - t:.0f}s", flush=True)
+    return dst
+
+
+def make_textured(cfg, image, out_glb, seed=None, faces=None, texture=None):
+    """Concept image -> textured, game-sized GLB (TRELLIS.2 by default). Textures are embedded;
+    normalize_textured.py moves them out and puts the model in the game format."""
+    comfy = Comfy(cfg)
+    t_cfg = cfg["textured"]
+    seed = t_cfg["params"]["seed"] if seed is None else seed
+    t = time.time()
+    name = comfy.upload_image(image)
+    prefix = "asset-pipeline/" + Path(out_glb).stem
+    if t_cfg.get("workflow"):
+        graph = fill_workflow(t_cfg["workflow"], {"image": name, "seed": seed, "prefix": prefix,
+                                                  "faces": faces or t_cfg["params"]["faces"],
+                                                  "texture": texture or t_cfg["params"]["texture"]})
+    else:
+        graph = textured_graph(cfg, name, seed, prefix, faces, texture)
+    files = [f for f in output_files(comfy.run(graph, poll=2)) if f["filename"].lower().endswith((".glb", ".gltf"))]
+    if not files:
+        raise RuntimeError("textured graph produced no GLB")
+    dst = comfy.download(files[0], out_glb)
+    print(f"TEXTURED {dst}  {dst.stat().st_size / 1e6:.1f} MB  {time.time() - t:.0f}s", flush=True)
     return dst
