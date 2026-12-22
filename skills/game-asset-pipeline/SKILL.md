@@ -1,6 +1,6 @@
 ---
 name: game-asset-pipeline
-description: Make game-ready 3D models (GLB) from a text prompt, locally, with ComfyUI and Blender. Two routes - low-poly props with a shared palette atlas (Z-Image Turbo concept art, Hunyuan3D-2.1, Blender cleanup and palette colouring), and smooth PBR-textured characters and weapons (TRELLIS.2) - plus a humanoid rig with animation clips and weapon attachment. Use when the user asks to create, generate or model a 3D prop/item/asset for a game, wants concept options for one, asks to check or set up the asset pipeline environment, or to test whether it works.
+description: Make game-ready 3D models (GLB) from a text prompt, locally, with ComfyUI and Blender. It suggests the model that fits each job, checks whether it is installed and asks the user before using it. Two routes - low-poly props with a shared palette atlas (Z-Image Turbo concept art, Hunyuan3D-2.1, Blender cleanup and palette colouring), and smooth PBR-textured characters and weapons (TRELLIS.2) - plus a humanoid rig with animation clips and weapon attachment. Use when the user asks to create, generate or model a 3D prop/item/asset for a game, wants concept options for one, asks to check or set up the asset pipeline environment, or to test whether it works.
 ---
 
 # Game asset pipeline
@@ -83,10 +83,39 @@ Mixing both routes in one pack is fine.
 If the user's game has its own rules (texture path, height, triangle budget),
 write them into `asset-pipeline.json`. Don't pass them as one-off flags.
 
+## Choosing the model (every new asset)
+
+The routes above are defaults, not a rule. Before the first 3D step of each new
+kind of asset, find what fits the job and tell the user:
+
+```
+python scripts/make_asset.py models --job <job>
+```
+
+- Jobs: character, creature, weapon, prop, organic (trees, rocks, plants),
+  architecture, tile. No `--job` lists them; pick the closest.
+- It ranks the options in config `model_catalog` by fit for that job and
+  shows, for each one: pros, cons and known failures, license, and whether
+  it is here (READY / missing files with size and URL / nodes missing /
+  NOT WIRED). It checks the disk even when ComfyUI is down.
+- Tell the user in a few lines: which one you'd use and why, what it costs
+  (download size, license, time), and the honest weak spot for this job.
+  **Then ask.** Don't start generating, and don't download, until they choose.
+  Once chosen for a kind of asset, reuse it for the next ones of that kind
+  without asking again, unless the result disappoints.
+- A model the user names or installs that isn't in the catalog: add an entry
+  to `model_catalog.options` in `asset-pipeline.json` (fit, pros, cons,
+  license, files, nodes, route; route '' plus a custom workflow when the skill
+  has no graph for it). Check its license with the user.
+- A new model may exist that beats the catalog. If the user asks for the best
+  available, or the top option is weak for the job, search the web for current
+  ComfyUI-supported models for that job and mention what you find.
+
 ## The workflow
 
 Show the user every image and render you produce. Wait for their choice
-wherever a step below says so.
+wherever a step below says so. Keep token use low: see
+`references/efficiency.md` before a long session.
 
 1. **Concepts.** Run
    `python scripts/make_asset.py concepts <name> "<description>" --count 3`.
@@ -226,5 +255,8 @@ wherever a step below says so.
   known failure modes and their fixes.
 - `references/config.md`: every config key, custom workflows and
   placeholders, per-project overrides.
+- `references/efficiency.md`: getting the best result with few tokens and
+  few GPU minutes in ComfyUI and Blender (what to read, what not to print,
+  when to stop a run, how to look at results).
 - `references/troubleshooting.md`: GPU and ComfyUI problems (iGPU selection,
   the AMD hipBLASLt crash, slow generation), Blender issues.

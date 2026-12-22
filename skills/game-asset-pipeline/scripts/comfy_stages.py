@@ -66,7 +66,7 @@ def shape_graph(cfg, image_name, seed, prefix):
     }
 
 
-def textured_graph(cfg, image_name, seed, prefix, faces=None, texture=None):
+def textured_graph(cfg, image_name, seed, prefix, faces=None, texture=None, upsample=None):
     """TRELLIS.2: image -> shape + PBR texture, decimated, UV-unwrapped and baked.
 
     Follows ComfyUI's 3d_pixal3d_trellis2_image_to_model template (TRELLIS.2 branch).
@@ -75,11 +75,12 @@ def textured_graph(cfg, image_name, seed, prefix, faces=None, texture=None):
     m, p = cfg["textured"]["models"], cfg["textured"]["params"]
     faces = faces or p["faces"]
     texture = texture or p["texture"]
+    upsample = upsample or p["upsample"]
     ks = lambda model, pos, lat, s, steps, cfg_, sched="normal": {  # noqa: E731
         "class_type": "KSampler", "inputs": {"model": model, "positive": [pos, 0], "negative": [pos, 1],
                                              "latent_image": lat, "seed": s, "steps": steps, "cfg": cfg_,
                                              "sampler_name": "euler", "scheduler": sched, "denoise": 1}}
-    return {
+    g = {
         "img": {"class_type": "LoadImage", "inputs": {"image": image_name}},
         "bgm": {"class_type": "LoadBackgroundRemovalModel", "inputs": {"bg_removal_name": m["bg_removal"]}},
         "bg": {"class_type": "RemoveBackground", "inputs": {"bg_removal_model": ["bgm", 0], "image": ["img", 0]}},
@@ -106,7 +107,7 @@ def textured_graph(cfg, image_name, seed, prefix, faces=None, texture=None):
         "ks_shape": ks(["m_h2", 0], "shp", ["shp", 2], seed, p["shape_steps"], 7.5),
         "up": {"class_type": "Trellis2UpsampleStage", "inputs": {"positive": ["shp", 0], "negative": ["shp", 1],
                                                                  "shape_latent": ["ks_shape", 0], "vae": ["svae", 0],
-                                                                 "target_resolution": p["upsample"]}},
+                                                                 "target_resolution": upsample}},
         "ks_up": ks(["m_h2", 0], "up", ["up", 2], seed, p["upsample_steps"], 7.5, "simple"),
         "mesh": {"class_type": "VaeDecodeShapeTrellis", "inputs": {"samples": ["ks_up", 0], "vae": ["svae", 0]}},
         # 3. texture voxels
@@ -136,6 +137,7 @@ def textured_graph(cfg, image_name, seed, prefix, faces=None, texture=None):
         "sm2": {"class_type": "MeshSmoothNormals", "inputs": {"mesh": ["app", 0], "crease_angle": 180}},
         "save": {"class_type": "SaveGLB", "inputs": {"mesh": ["sm2", 0], "filename_prefix": prefix}},
     }
+    return g
 
 
 # What the default graphs need from ComfyUI: (node class, input name, model file key)
@@ -253,7 +255,7 @@ def make_shape(cfg, image, out_glb, seed=None):
     return dst
 
 
-def make_textured(cfg, image, out_glb, seed=None, faces=None, texture=None):
+def make_textured(cfg, image, out_glb, seed=None, faces=None, texture=None, upsample=None):
     """Concept image -> textured, game-sized GLB (TRELLIS.2 by default). Textures are embedded;
     normalize_textured.py moves them out and puts the model in the game format."""
     comfy = Comfy(cfg)
@@ -267,7 +269,7 @@ def make_textured(cfg, image, out_glb, seed=None, faces=None, texture=None):
                                                   "faces": faces or t_cfg["params"]["faces"],
                                                   "texture": texture or t_cfg["params"]["texture"]})
     else:
-        graph = textured_graph(cfg, name, seed, prefix, faces, texture)
+        graph = textured_graph(cfg, name, seed, prefix, faces, texture, upsample)
     files = [f for f in output_files(comfy.run(graph, poll=2)) if f["filename"].lower().endswith((".glb", ".gltf"))]
     if not files:
         raise RuntimeError("textured graph produced no GLB")

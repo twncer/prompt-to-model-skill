@@ -87,6 +87,18 @@ python skills/game-asset-pipeline/scripts/make_asset.py check --smoke-gpu
 - `--smoke-gpu` also generates a small image and a 3D shape on the GPU. It
   takes about 2-4 minutes.
 
+## Which model for which job
+
+```
+python skills/game-asset-pipeline/scripts/make_asset.py models --job organic
+```
+
+The skill doesn't force one model. `models` ranks the options in
+`model_catalog` (config) by fit for the job (character, creature, weapon, prop,
+organic, architecture, tile) and shows pros, cons, license and whether each is
+installed. Claude shows this and asks before generating or downloading. Add
+your own models to the catalog in `asset-pipeline.json`.
+
 ## Use without Claude
 
 ```

@@ -46,6 +46,8 @@ loaded.
 | `rig.humanoid.fill_nearest` | true | Heat-unweighted vertices copy their nearest weighted vertex. `--no-fill` turns it off |
 | `rig.shoulder` | 0.35 | Shoulder joint for `--mode kenney` |
 | `model_files` | 9 files (4 default + 5 `textured`) | Name, folder, size, URL and license used by `check` / `--download` |
+| `model_catalog.jobs` | 7 jobs | Job names and what they mean, for `make_asset.py models --job` |
+| `model_catalog.options` | TRELLIS.2, Hunyuan3D-2.1, Pixal3D, Z-Image Turbo | Per model: `stage` (3d/concept), `route` (make_asset command, or "" if not wired), `fit` per job (0-3), `pros`, `cons`, `license`, `files` (names from `model_files`), `nodes` (ComfyUI node types). A project file replaces the whole `options` list, so copy the defaults you keep. |
 
 ## Example: a project file
 

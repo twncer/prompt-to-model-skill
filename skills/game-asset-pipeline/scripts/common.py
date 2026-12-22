@@ -115,7 +115,10 @@ class Comfy:
             return Path(cfg["comfyui"]["models_dir"])
         stats = self.alive()
         if not stats:
-            return None
+            # ComfyUI is down: ComfyUI Desktop's default shared models folder, if there is one
+            local = os.environ.get("LOCALAPPDATA")
+            guess = Path(local) / "Comfy-Desktop" / "ComfyUI-Shared" / "models" if local else None
+            return guess if guess and guess.is_dir() else None
         argv = stats["system"].get("argv", [])
         if "--extra-model-paths-config" in argv:
             yml = Path(argv[argv.index("--extra-model-paths-config") + 1])

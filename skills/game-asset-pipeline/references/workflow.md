@@ -268,6 +268,17 @@ Notes:
   half a leg; same on three seeds, the raw mesh already cut). 1024 keeps the
   whole body. Lower it again if a flat cut shows up.
 - The back is made up by the model; no back-view concept is needed.
+- **AMD/ROCm (ComfyUI 0.47.5): large models come out cut.** Full trees (bushy or
+  tall and branchy), big canopies and similar large volumes come out with one
+  side and the trunk missing, and a black texture. The cut is already in the raw
+  shape decode; the structure stage (32³ voxels) is complete. The lancer at 1024
+  was fine, at 1536 it was cut too: thin models stay under the limit. The single
+  GPU ops tested (attention, unique, sort/searchsorted, int8 and fp16 matmul)
+  match their references, so the cause is not found yet; next test is ComfyUI
+  with `--cpu-vae`. Until then: use the palette route for organic/large assets,
+  or split them into smaller parts. Bulky concepts also make the upsample crawl
+  (about 25 s per step instead of 1-2 s) and can abort ComfyUI in
+  `VaeDecodeShapeTrellis`: if a step is >10 s/it, `POST /interrupt`.
 - Eye colour can drift from the concept (gold came out teal).
 - Weapons: `--faces 4000 --texture 1024`, `--height` relative to the
   character (1.15 for a spear a bit taller than him).

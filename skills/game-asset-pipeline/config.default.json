@@ -172,5 +172,126 @@
       "used_by": "textured",
       "license": "MIT"
     }
-  ]
+  ],
+  "model_catalog": {
+    "_doc": "Options per job for `make_asset.py models --job <job>`. fit: 0 = no, 1 = works with caveats, 2 = good, 3 = best. files: names from model_files. nodes: ComfyUI node types it needs. route: the make_asset command that runs it ('' = no built-in graph yet: needs a custom workflow). Add entries for models you install.",
+    "jobs": {
+      "character": "humanoid or creature that gets rigged: needs a face, outfit detail, clean silhouette",
+      "creature": "monster or animal, rigged or static",
+      "weapon": "swords, spears, bows, staffs: long and thin, detailed head",
+      "prop": "small item: potion, chest, scroll, barrel",
+      "organic": "trees, bushes, rocks, mushrooms: bulky, irregular, seen many times",
+      "architecture": "walls, pillars, gates, buildings: hard-surface, large",
+      "tile": "floor or ground tiles: flat, must tile"
+    },
+    "options": [
+      {
+        "id": "trellis2",
+        "stage": "3d",
+        "route": "textured",
+        "name": "TRELLIS.2 (shape + PBR texture)",
+        "files": [
+          "trellis_2_int8_convrot.safetensors",
+          "trellis_2_shape_vae_bf16.safetensors",
+          "trellis_2_texture_vae_bf16.safetensors",
+          "dino_v3_L_naf_fp32.safetensors",
+          "birefnet.safetensors"
+        ],
+        "nodes": [
+          "Trellis2Conditioning",
+          "Trellis2ShapeStage",
+          "VaeDecodeShapeTrellis",
+          "BakeTextureFromVoxel"
+        ],
+        "fit": {
+          "character": 3,
+          "creature": 3,
+          "weapon": 3,
+          "prop": 2,
+          "organic": 1,
+          "architecture": 1,
+          "tile": 0
+        },
+        "pros": "smooth surface, real texture + normal map, close to the concept art; about 1-4 min",
+        "cons": "AMD/ROCm (ComfyUI 0.47.5): large-volume models (full trees, buildings) come out cut on one side in the shape decode; thin models are fine. Check the raw before texturing.",
+        "license": "MIT (DINOv3: Meta license)"
+      },
+      {
+        "id": "hunyuan21",
+        "stage": "3d",
+        "route": "build",
+        "name": "Hunyuan3D-2.1 shape + palette colouring",
+        "files": [
+          "hunyuan_3d_v2.1.safetensors"
+        ],
+        "nodes": [
+          "ImageOnlyCheckpointLoader",
+          "Hunyuan3Dv2Conditioning"
+        ],
+        "fit": {
+          "character": 1,
+          "creature": 1,
+          "weapon": 1,
+          "prop": 3,
+          "organic": 2,
+          "architecture": 3,
+          "tile": 1
+        },
+        "pros": "solid shapes for bulky objects, tiny files, many models share one atlas; about 3 min",
+        "cons": "no texture: one flat colour per triangle, faceted low-poly look; faces and motifs are lost",
+        "license": "Tencent Hunyuan 3D 2.1 Community License: not valid in the EU, UK, South Korea"
+      },
+      {
+        "id": "pixal3d",
+        "stage": "3d",
+        "route": "",
+        "name": "Pixal3D (multi-view, in ComfyUI core)",
+        "files": [],
+        "nodes": [
+          "Pixal3DConditioning",
+          "Pixal3DMultiViewConditioning"
+        ],
+        "fit": {
+          "character": 2,
+          "creature": 2,
+          "weapon": 2,
+          "prop": 2,
+          "organic": 2,
+          "architecture": 2,
+          "tile": 0
+        },
+        "pros": "can take several views of the object; shares TRELLIS.2's VAEs",
+        "cons": "not wired into the skill: run ComfyUI's 3d_pixal3d_trellis2_image_to_model template, export it as API JSON and set textured.workflow; model files not listed here yet",
+        "license": "check before use"
+      },
+      {
+        "id": "z_image_turbo",
+        "stage": "concept",
+        "route": "concepts",
+        "name": "Z-Image Turbo (concept art)",
+        "files": [
+          "z_image_turbo_bf16.safetensors",
+          "qwen_3_4b_fp8_mixed.safetensors",
+          "ae.safetensors"
+        ],
+        "nodes": [
+          "UNETLoader",
+          "CLIPLoader",
+          "VAELoader"
+        ],
+        "fit": {
+          "character": 3,
+          "creature": 3,
+          "weapon": 3,
+          "prop": 3,
+          "organic": 3,
+          "architecture": 3,
+          "tile": 2
+        },
+        "pros": "8 steps, about 1 min per image; follows long prompts",
+        "cons": "drifts to flat vector/cartoon art unless the prompt asks for a shaded 3D render (flat art breaks every image-to-3D model)",
+        "license": "Apache-2.0"
+      }
+    ]
+  }
 }

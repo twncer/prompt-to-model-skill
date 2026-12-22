@@ -7,6 +7,7 @@
   python make_asset.py shape  <name> <concept.png> [--seed S]
   python make_asset.py clean  <name> [--tris N] [--voxel-div V] [--thin-voxels T] [--face concept.png]
   python make_asset.py color  <name> <concept.png> [--pack DIR] [--k N]
+  python make_asset.py models [--job character|creature|weapon|prop|organic|architecture|tile]
   python make_asset.py textured <name> <concept.png> [--pack DIR] [--faces N] [--texture PX] [--height H] [--seed S] [--reshape]
   python make_asset.py rig    <name> --pack DIR [--ual UAL1_Standard.glb] [--clips-file clips.json]
   python make_asset.py rig    <name> --pack DIR --mode kenney --template game_char.glb [--shoulder 0.35]
@@ -128,13 +129,19 @@ def cmd_build(cfg, a):
     cmd_color(cfg, a)
 
 
+def cmd_models(cfg, a):
+    import model_catalog
+    model_catalog.report(cfg, a.job, a.stage)
+
+
 def cmd_textured(cfg, a):
     t = cfg["target"]
     w = work(cfg, a.name)
     pack = out_root(cfg) / (a.pack or "assets")
     raw = w / "textured.glb"
     if a.reshape or not raw.exists():
-        comfy_stages.make_textured(cfg, a.concept, raw, seed=a.seed, faces=a.faces, texture=a.texture)
+        comfy_stages.make_textured(cfg, a.concept, raw, seed=a.seed, faces=a.faces, texture=a.texture,
+                                   upsample=a.upsample)
     else:
         print(f"TEXTURED reusing {raw} (pass --reshape to regenerate)")
     run_blender(cfg, "normalize_textured.py", [raw, pack, a.name, a.height or t["height"], t["texture_dir"]],
@@ -300,6 +307,10 @@ def main():
                    help="humanoid: leave heat-unweighted vertices on spine_02 (old behaviour)")
     p.add_argument("--clips", help="clips in the preview sheet, comma separated")
 
+    p = sub.add_parser("models", help="options for a job: fit, pros/cons, license, installed or not")
+    p.add_argument("--job", help="character, creature, weapon, prop, organic, architecture, tile (no value: list jobs)")
+    p.add_argument("--stage", default="3d", choices=["3d", "concept"])
+
     p = sub.add_parser("textured", help="TRELLIS.2: concept -> smooth, PBR-textured GLB in the pack (characters)")
     p.add_argument("name")
     p.add_argument("concept")
@@ -310,6 +321,7 @@ def main():
     p.add_argument("--seed", type=int)
     p.add_argument("--reshape", action="store_true", help="run TRELLIS.2 again instead of reusing work/<name>/textured.glb")
     p.add_argument("--head", action="store_true", help="also render a head close-up (characters)")
+    p.add_argument("--upsample", type=int, help="shape detail resolution, 1024-2048 in steps of 128 (default textured.params.upsample, 1024)")
 
     p = sub.add_parser("attach", help="put a weapon from the same pack into a rigged character's hand")
     p.add_argument("name", help="the rigged character")
@@ -333,7 +345,7 @@ def main():
     a = ap.parse_args()
     cfg = load_config()
     {"check": cmd_check, "concepts": cmd_concepts, "revise": cmd_revise, "build": cmd_build, "shape": cmd_shape,
-     "clean": cmd_clean, "color": cmd_color, "rig": cmd_rig, "render": cmd_render, "textured": cmd_textured,
+     "clean": cmd_clean, "color": cmd_color, "rig": cmd_rig, "render": cmd_render, "textured": cmd_textured, "models": cmd_models,
      "attach": cmd_attach}[a.cmd](cfg, a)
 
 
