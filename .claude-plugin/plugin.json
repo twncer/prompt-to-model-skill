@@ -1,7 +1,7 @@
 {
   "name": "game-asset-pipeline",
   "version": "0.2.0",
-  "description": "Prompt to game-ready low-poly GLB, locally: ComfyUI (Z-Image Turbo concepts, Hunyuan3D-2.1 shapes) + Blender cleanup, palette atlas colouring; TRELLIS.2 PBR-textured characters; humanoid rigging with animations, weapon attachment, and export, with an environment check and smoke tests.",
+  "description": "Prompt to game-ready 3D models (GLB), locally with ComfyUI + Blender. Suggests the model that fits each job (character, weapon, prop, organic...), checks it is installed and asks before using it. Routes: low-poly palette props (Z-Image Turbo, Hunyuan3D-2.1) and PBR-textured characters (TRELLIS.2); humanoid rigging with animations, weapon attachment, good/bad job examples, token-efficient practices, environment check and smoke tests.",
   "keywords": [
     "3d",
     "game",

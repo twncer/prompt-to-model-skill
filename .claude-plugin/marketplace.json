@@ -7,7 +7,7 @@
     {
       "name": "game-asset-pipeline",
       "source": "./",
-      "description": "Prompt to game-ready low-poly GLB with ComfyUI + Blender, with environment checks and smoke tests."
+      "description": "Prompt to game-ready 3D models (GLB) with ComfyUI + Blender: picks the right model per job, textured characters, rigging, environment checks and smoke tests."
     }
   ]
 }
