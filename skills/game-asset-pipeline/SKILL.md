@@ -98,6 +98,8 @@ python scripts/make_asset.py models --job <job>
   shows, for each one: pros, cons and known failures, license, and whether
   it is here (READY / missing files with size and URL / nodes missing /
   NOT WIRED). It checks the disk even when ComfyUI is down.
+- Read `references/examples.md` first: past good and bad jobs, with what
+  made them fail (a tree that came out badly is there) and red flags to stop on.
 - Tell the user in a few lines: which one you'd use and why, what it costs
   (download size, license, time), and the honest weak spot for this job.
   **Then ask.** Don't start generating, and don't download, until they choose.
@@ -255,6 +257,9 @@ wherever a step below says so. Keep token use low: see
   known failure modes and their fixes.
 - `references/config.md`: every config key, custom workflows and
   placeholders, per-project overrides.
+- `references/examples.md`: good and bad past jobs (a rigged anime lancer, a
+  failed glowing tree), why, and how to do better. After a job that went
+  clearly well or badly, offer to add it there.
 - `references/efficiency.md`: getting the best result with few tokens and
   few GPU minutes in ComfyUI and Blender (what to read, what not to print,
   when to stop a run, how to look at results).
